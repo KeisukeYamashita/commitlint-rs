@@ -34,11 +34,12 @@ You can pull it from [Docker Hub](https://hub.docker.com/repository/docker/1915k
 echo "feat: add search" | docker run --rm -i 1915keke/commitlint
 ```
 
-To lint a commit range, mount the repository read-only and run as its owner.
+The image contains only the `commitlint` binary. To lint the latest commit, pipe its message from Git on the host.
 
 ```console
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo \
-  1915keke/commitlint --from HEAD~1 --to HEAD
+git log -1 --format=%B | docker run --rm -i 1915keke/commitlint
 ```
+
+For commit ranges (`--from` and `--to`), run `commitlint` on a system with Git installed.
 
 See all available tags [here](https://hub.docker.com/repository/docker/1915keke/commitlint/tags?page=1&ordering=last_updated).
