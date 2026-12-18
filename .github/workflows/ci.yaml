@@ -62,7 +62,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
       - run: cargo test
 
-  # Builds the docs site so npm dependency updates are checked before the release workflow runs
   web:
     runs-on: ubuntu-latest
     defaults:

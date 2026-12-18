@@ -1,7 +1,3 @@
-# Every update lands in a grouped pull request, so each ecosystem opens at most
-# three: security fixes, minor and patch updates, and major updates.
-# Close a pull request you will not merge. Dependabot pauses itself once one
-# has been open and untouched for 90 days.
 version: 2
 updates:
   # Maintain dependencies for Rust (Cargo)
@@ -69,7 +65,7 @@ updates:
     cooldown:
       default-days: 7
     ignore:
-      # Pinned to the v1 branch on purpose. The toolchain comes from the `toolchain` input.
+      # Pinned to the v1 branch on purpose
       - dependency-name: "dtolnay/rust-toolchain"
     groups:
       actions-security:
