@@ -1,7 +1,5 @@
-use regex::Regex;
-use std::path::PathBuf;
-use std::sync::LazyLock;
-use std::{collections::HashMap, process::Command};
+use std::{collections::HashMap, env, path::PathBuf, process::Command};
+
 /// ReadCommitMessageOptions represents the options for reading commit messages.
 /// Transparently, it is defined to be similar to the behavior of the git log command.
 #[derive(Clone, Debug)]
@@ -18,10 +16,18 @@ pub struct ReadCommitMessageOptions {
 
 /// Get the path to the COMMIT_EDITMSG file.
 ///
-/// Note that we use `git rev-parse --git-path COMMIT_EDITMSG` to resolve the path correctly.
-/// This is necessary because in a git worktree, `.git` is a file rather than a directory,
-/// and the actual git directory is stored elsewhere.
+/// Use Git for linked worktrees, subdirectories and custom repository locations.
 pub fn edit_msg_path(cwd: &str) -> PathBuf {
+    let local = PathBuf::from(cwd).join(".git").join("COMMIT_EDITMSG");
+    if env::var_os("GIT_DIR").is_none()
+        && env::var_os("GIT_COMMON_DIR").is_none()
+        && env::var_os("GIT_WORK_TREE").is_none()
+        && local.is_file()
+        && local.with_file_name("HEAD").is_file()
+    {
+        return local;
+    }
+
     let output = Command::new("git")
         .current_dir(cwd)
         .arg("rev-parse")
@@ -31,10 +37,9 @@ pub fn edit_msg_path(cwd: &str) -> PathBuf {
 
     let git_path = match output {
         Ok(output) if output.status.success() => {
-            let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            PathBuf::from(path_str)
+            PathBuf::from(String::from_utf8_lossy(&output.stdout).trim())
         }
-        _ => PathBuf::from(".git").join("COMMIT_EDITMSG"),
+        _ => return local,
     };
 
     if git_path.is_absolute() {
@@ -78,18 +83,20 @@ pub fn read(options: ReadCommitMessageOptions) -> Vec<String> {
 }
 
 fn extract_commit_messages(input: &str) -> Vec<String> {
-    static COMMIT_DELIMITER: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?m)^commit [0-9a-f]{40}$").unwrap());
-    let commits: Vec<&str> = COMMIT_DELIMITER.split(input).collect();
-
-    let mut messages: Vec<String> = Vec::new();
-
-    for commit in commits {
-        let message_lines: Vec<&str> = commit.trim().lines().collect();
-        let message = message_lines.join("\n");
-        messages.push(message);
+    let mut messages = Vec::new();
+    let mut start = 0;
+    let mut offset = 0;
+    for line in input.split_inclusive('\n') {
+        let header = line.strip_suffix('\n').unwrap_or(line);
+        if let Some(hash) = header.strip_prefix("commit ") {
+            if hash.len() == 40 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+                messages.push(input[start..offset].trim().replace("\r\n", "\n"));
+                start = offset + line.len();
+            }
+        }
+        offset += line.len();
     }
-
+    messages.push(input[start..].trim().replace("\r\n", "\n"));
     messages
 }
 
@@ -108,39 +115,24 @@ fn extract_commit_messages(input: &str) -> Vec<String> {
 pub fn parse_commit_message(
     message: &str,
 ) -> (String, Option<String>, Option<HashMap<String, String>>) {
-    let lines: Vec<&str> = message.lines().collect();
-    let mut lines_iter = lines.iter();
-
-    let subject = lines_iter.next().unwrap_or(&"").trim().to_string();
-    let mut body = None;
-    let mut footer = None;
-
-    let mut in_body = false;
-    let mut in_footer = false;
-
-    for line in lines_iter {
-        if line.trim().is_empty() {
-            if in_body {
-                in_body = false;
-                in_footer = true;
-            }
-        } else if in_footer {
-            let parts: Vec<&str> = line.splitn(2, ':').map(|part| part.trim()).collect();
-            if parts.len() == 2 {
-                let key = parts[0].to_string();
-                let value = parts[1].to_string();
-                let footer_map = footer.get_or_insert(HashMap::new());
-                footer_map.insert(key, value);
-            }
-        } else if !in_body {
-            in_body = true;
-            body = Some(line.trim().to_string());
-        } else if let Some(b) = body.as_mut() {
-            b.push('\n');
-            b.push_str(line.trim());
+    let mut lines = message.lines().map(str::trim);
+    let subject = lines.next().unwrap_or_default().to_owned();
+    let mut body = lines.find(|line| !line.is_empty()).map(str::to_owned);
+    if let Some(body) = &mut body {
+        for line in lines.by_ref().take_while(|line| !line.is_empty()) {
+            body.push('\n');
+            body.push_str(line);
         }
     }
 
+    let mut footer = None;
+    for line in lines {
+        if let Some((key, value)) = line.split_once(':') {
+            footer
+                .get_or_insert_with(HashMap::new)
+                .insert(key.trim().to_owned(), value.trim().to_owned());
+        }
+    }
     (subject, body, footer)
 }
 
@@ -150,24 +142,82 @@ pub fn parse_commit_message(
 /// does not have any rules for it.
 /// See: https://commitlint.js.org/reference/rules.html
 pub fn parse_subject(subject: &str) -> (Option<String>, Option<String>, Option<String>) {
-    static SUBJECT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?P<type>\w+)(?:\((?P<scope>[^\)]+)\))?(?:!)?\:\s?(?P<description>.*)$")
-            .unwrap()
-    });
-    if let Some(captures) = SUBJECT_REGEX.captures(subject) {
-        let r#type = captures.name("type").map(|m| m.as_str().to_string());
-        let scope = captures.name("scope").map(|m| m.as_str().to_string());
-        let description = captures.name("description").map(|m| m.as_str().to_string());
-
-        return (r#type, scope, description);
+    match split_subject(subject) {
+        Some((kind, scope, description)) => (
+            Some(kind.to_owned()),
+            scope.map(str::to_owned),
+            Some(description.to_owned()),
+        ),
+        None => (None, None, Some(subject.to_owned())),
     }
-    // Fall back to the description.
-    (None, None, Some(subject.to_string()))
+}
+
+// Match the Unicode \w+ type without compiling a regex on every CLI invocation.
+fn split_subject(subject: &str) -> Option<(&str, Option<&str>, &str)> {
+    let (kind, rest) = subject.split_at(subject.find(['(', '!', ':'])?);
+    if kind.is_empty() || !kind.chars().all(regex_syntax::is_word_character) {
+        return None;
+    }
+
+    let (scope, rest) = if let Some(scoped) = rest.strip_prefix('(') {
+        let (scope, rest) = scoped.split_once(')')?;
+        if scope.is_empty() {
+            return None;
+        }
+        (Some(scope), rest)
+    } else {
+        (None, rest)
+    };
+
+    let rest = rest.strip_prefix('!').unwrap_or(rest).strip_prefix(':')?;
+    let description = rest.strip_prefix(char::is_whitespace).unwrap_or(rest);
+    if description.contains('\n') {
+        return None;
+    }
+    Some((kind, scope, description))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extracts_messages_at_complete_git_headers_only() {
+        let hash = "a1".repeat(20);
+        let log = format!("feat: first\r\n\r\ncommit short\ncommit {hash}\nfix: last\n");
+        assert_eq!(
+            extract_commit_messages(&log),
+            ["feat: first\n\ncommit short", "fix: last"]
+        );
+        assert_eq!(extract_commit_messages(""), [""]);
+    }
+
+    #[test]
+    fn subject_parser_matches_original_grammar() {
+        let grammar = regex::Regex::new(r"^(\w+)(?:\(([^)]+)\))?!?:\s?(.*)$").unwrap();
+        for kind in ["feat", "修正", "a_1", "e\u{301}", "bad-type", "🚀", ""] {
+            for scope in ["", "(cli)", "(a:b)", "(a(b)", "()", "(unclosed", "(extra))"] {
+                for tail in [":ok", "!:  text", ":\u{3000}日本語", "!!:", ":a\nb", ":\n"] {
+                    let input = format!("{kind}{scope}{tail}");
+                    let expected = grammar.captures(&input).map(|m| {
+                        let field = |i| m.get(i).map(|v| v.as_str());
+                        (field(1).unwrap(), field(2), field(3).unwrap())
+                    });
+                    assert_eq!(split_subject(&input), expected, "{input:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn trims_body_lines_and_splits_footers_at_first_colon() {
+        let (subject, body, footers) = parse_commit_message(
+            " fix: issue \r\n\r\n  first \r\n second \r\n \r\nignored\r\n Link : https://example.org ",
+        );
+        assert_eq!(subject, "fix: issue");
+        assert_eq!(body.as_deref(), Some("first\nsecond"));
+        assert_eq!(footers.unwrap()["Link"], "https://example.org");
+    }
 
     #[test]
     fn test_edit_msg_path() {

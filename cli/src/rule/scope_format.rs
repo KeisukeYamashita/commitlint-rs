@@ -1,7 +1,7 @@
 use crate::{message::Message, result::Violation, rule::Rule};
 use serde::{Deserialize, Serialize};
 
-use super::Level;
+use super::{Format, Level};
 
 /// ScopeFormat represents the scope-format rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -14,7 +14,7 @@ pub struct ScopeFormat {
     level: Option<Level>,
 
     /// Format represents the format of the scope.
-    format: Option<String>,
+    format: Option<Format>,
 }
 
 /// ScopeFormat represents the scope-format rule.
@@ -23,43 +23,15 @@ impl Rule for ScopeFormat {
     const LEVEL: Level = Level::Error;
 
     fn message(&self, _message: &Message) -> String {
-        format!(
-            "scope format does not match format: {}",
-            self.format.as_ref().unwrap()
-        )
+        self.format.as_ref().unwrap().mismatch("scope")
     }
 
     fn validate(&self, message: &Message) -> Option<Violation> {
-        if let Some(format) = &self.format {
-            let regex = match regex::Regex::new(format) {
-                Ok(regex) => regex,
-                Err(err) => {
-                    return Some(Violation {
-                        level: self.level.unwrap_or(Self::LEVEL),
-                        message: err.to_string(),
-                    });
-                }
-            };
-
-            match &message.scope {
-                None => {
-                    return Some(Violation {
-                        level: self.level.unwrap_or(Self::LEVEL),
-                        message: "found no scope".to_string(),
-                    });
-                }
-                Some(description) => {
-                    if !regex.is_match(description) {
-                        return Some(Violation {
-                            level: self.level.unwrap_or(Self::LEVEL),
-                            message: self.message(message),
-                        });
-                    }
-                }
-            }
-        }
-
-        None
+        self.format.as_ref()?.validate(
+            "scope",
+            message.scope.as_deref(),
+            self.level.unwrap_or(Self::LEVEL),
+        )
     }
 }
 
@@ -79,10 +51,7 @@ mod tests {
 
     #[test]
     fn test_invalid_description_format() {
-        let rule = ScopeFormat {
-            format: Some(r"^[a-z].*".to_string()),
-            ..Default::default()
-        };
+        let rule: ScopeFormat = serde_json::from_str(r#"{"format":"^[a-z].*"}"#).unwrap();
 
         let message = Message {
             body: None,
@@ -99,10 +68,7 @@ mod tests {
 
     #[test]
     fn test_valid_description_format() {
-        let rule = ScopeFormat {
-            format: Some(r"^[a-z].*".to_string()),
-            ..Default::default()
-        };
+        let rule: ScopeFormat = serde_json::from_str(r#"{"format":"^[a-z].*"}"#).unwrap();
 
         let message = Message {
             body: None,
@@ -125,10 +91,7 @@ mod tests {
 
     #[test]
     fn test_invalid_regex() {
-        let rule = ScopeFormat {
-            format: Some(r"(".to_string()),
-            ..Default::default()
-        };
+        let rule: ScopeFormat = serde_json::from_str(r#"{"format":"("}"#).unwrap();
 
         let message = Message {
             body: None,
