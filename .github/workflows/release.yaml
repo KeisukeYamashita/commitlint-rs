@@ -42,12 +42,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: stable
-          targets: ${{ matrix.config.rust_target }}
+      - run: rustup toolchain install --no-self-update
+      - run: rustup target add ${{ matrix.config.rust_target }}
 
-      - run: cargo build --package commitlint-rs --release --target ${{ matrix.config.rust_target }}
+      - run: cargo build --locked --package commitlint-rs --release --target ${{ matrix.config.rust_target }}
 
       - run: tar czvf commitlint-${{ github.ref_name }}-${{ matrix.config.rust_target }}.tar.gz -C target/${{ matrix.config.rust_target }}/release commitlint${{ matrix.config.ext }}
 
@@ -64,11 +62,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: stable
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2.9.3
-      - run: cargo publish --package commitlint-rs
+      - run: cargo publish --locked --package commitlint-rs
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
@@ -182,11 +178,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: stable
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2.9.3
-      - run: cargo run --package schema -- --path schema.json
+      - run: cargo run --locked --package schema -- --path schema.json
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: schema.json

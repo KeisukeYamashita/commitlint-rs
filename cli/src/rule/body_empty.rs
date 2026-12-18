@@ -1,7 +1,6 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::Level;
 
 /// BodyEmpty represents the body-empty rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -11,23 +10,21 @@ pub struct BodyEmpty {
     level: Option<Level>,
 }
 
-impl Rule for BodyEmpty {
-    const NAME: &'static str = "body-empty";
-    const LEVEL: Level = Level::Error;
+impl Check for BodyEmpty {
+    const KEY: &'static str = "body-empty";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         "body is empty".to_string()
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        if message.body.as_deref().is_none_or(|s| s.trim().is_empty()) {
-            return Some(Violation {
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        fields
+            .body
+            .is_none_or(|s| s.trim().is_empty())
+            .then(|| Violation {
                 level: self.level.unwrap_or(Self::LEVEL),
-                message: self.message(message),
-            });
-        }
-
-        None
+                message: self.diagnostic(fields),
+            })
     }
 }
 
@@ -42,6 +39,7 @@ impl Default for BodyEmpty {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_non_empty_body() {

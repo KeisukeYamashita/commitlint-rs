@@ -23,13 +23,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: stable
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           shared-key: release
-      - run: cargo build --release
+      - run: cargo build --locked --release
       - run: |
           sudo chmod +x target/release/commitlint
           sudo mv target/release/commitlint /usr/local/bin/commitlint
@@ -44,11 +42,9 @@ jobs:
         - uses: actions/checkout@v7.0.1
           with:
             persist-credentials: false
-        - uses: dtolnay/rust-toolchain@v1
-          with:
-            toolchain: stable
+        - run: rustup toolchain install --no-self-update
         - uses: Swatinem/rust-cache@v2.9.3
-        - run: cargo run --package schema -- --path schema.json
+        - run: cargo run --locked --package schema -- --path schema.json
 
   test:
     runs-on: ubuntu-latest
@@ -56,11 +52,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: stable
+      - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2.9.3
-      - run: cargo test
+      - run: cargo test --locked
 
   web:
     runs-on: ubuntu-latest

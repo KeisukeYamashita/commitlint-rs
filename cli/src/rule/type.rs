@@ -1,7 +1,6 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::Level;
 
 /// Type represents the subject-empty rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -15,23 +14,23 @@ pub struct Type {
     options: Vec<String>,
 }
 
-impl Rule for Type {
-    const NAME: &'static str = "type";
-    const LEVEL: Level = Level::Error;
-    fn message(&self, message: &Message) -> String {
+impl Check for Type {
+    const KEY: &'static str = "type";
+
+    fn diagnostic(&self, fields: &Fields<'_>) -> String {
         if self.options.is_empty() {
             return "types are not allowed".to_string();
         }
 
         format!(
             "type {} is not allowed. Only {:?} are allowed",
-            message.r#type.as_ref().unwrap_or(&"".to_string()),
+            fields.r#type.unwrap_or_default(),
             self.options
         )
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        match &message.r#type {
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        match fields.r#type {
             None if self.options.is_empty() => {
                 return None;
             }
@@ -51,7 +50,7 @@ impl Rule for Type {
 
         Some(Violation {
             level: self.level.unwrap_or(Self::LEVEL),
-            message: self.message(message),
+            message: self.diagnostic(fields),
         })
     }
 }
@@ -68,6 +67,7 @@ impl Default for Type {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     mod empty_options {
         use super::*;

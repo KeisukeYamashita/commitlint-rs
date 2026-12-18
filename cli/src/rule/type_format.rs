@@ -1,41 +1,32 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Format, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::{Format, Level};
 
 /// TypeFormat represents the type-format rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct TypeFormat {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Format represents the format of the type.
     format: Option<Format>,
 }
 
-/// TypeFormat represents the type-format rule.
-impl Rule for TypeFormat {
-    const NAME: &'static str = "type-format";
-    const LEVEL: Level = Level::Error;
+impl Check for TypeFormat {
+    const KEY: &'static str = "type-format";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         self.format.as_ref().unwrap().mismatch("type")
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        self.format.as_ref()?.validate(
-            "type",
-            message.r#type.as_deref(),
-            self.level.unwrap_or(Self::LEVEL),
-        )
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        self.format
+            .as_ref()?
+            .validate("type", fields.r#type, self.level.unwrap_or(Self::LEVEL))
     }
 }
 
-/// Default implementation of TypeFormat.
 impl Default for TypeFormat {
     fn default() -> Self {
         Self {
@@ -48,6 +39,7 @@ impl Default for TypeFormat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_invalid_description_format() {

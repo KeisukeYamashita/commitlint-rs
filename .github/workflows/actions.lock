@@ -10,13 +10,11 @@ workflows:
     '.github/workflows/ci.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
-        - 'dtolnay/rust-toolchain@v1'
         - 'mig4/setup-bats@v1.2.0'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/lint.yaml':
         - 'actions/checkout@v7.0.1'
         - 'amannn/action-semantic-pull-request@v6.1.4'
-        - 'dtolnay/rust-toolchain@v1'
         - 'reviewdog/action-actionlint@v1.85.0'
         - 'reviewdog/action-alex@v1.20.0'
         - 'reviewdog/action-markdownlint@v0.34.2'
@@ -33,7 +31,6 @@ workflows:
         - 'docker/login-action@v4.8.0'
         - 'docker/metadata-action@v6.2.0'
         - 'docker/setup-buildx-action@v4.4.1'
-        - 'dtolnay/rust-toolchain@v1'
         - 'ncipollo/release-action@v1.21.0'
         - 'swatinem/rust-cache@v2.9.3'
         - 'withastro/action@v6.1.4'
@@ -125,11 +122,6 @@ dependencies:
         commit: 'sha1-f87e5991a6d7451dcb8d9637bfbc97413f497069'
         owner_id: 5429470
         repo_id: 288485773
-    'dtolnay/rust-toolchain@v1':
-        ref: 'v1'
-        commit: 'sha1-683b588c487a69d01f6c6ddf40f036ff682cc2c8'
-        owner_id: 1940490
-        repo_id: 260749683
     'mig4/setup-bats@v1.2.0':
         ref: 'v1.2.0'
         commit: 'sha1-af9a00deb21b5d795cabfeaa8d9060410377686d'

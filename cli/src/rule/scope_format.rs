@@ -1,41 +1,32 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Format, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::{Format, Level};
 
 /// ScopeFormat represents the scope-format rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct ScopeFormat {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Format represents the format of the scope.
     format: Option<Format>,
 }
 
-/// ScopeFormat represents the scope-format rule.
-impl Rule for ScopeFormat {
-    const NAME: &'static str = "scope-format";
-    const LEVEL: Level = Level::Error;
+impl Check for ScopeFormat {
+    const KEY: &'static str = "scope-format";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         self.format.as_ref().unwrap().mismatch("scope")
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        self.format.as_ref()?.validate(
-            "scope",
-            message.scope.as_deref(),
-            self.level.unwrap_or(Self::LEVEL),
-        )
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        self.format
+            .as_ref()?
+            .validate("scope", fields.scope, self.level.unwrap_or(Self::LEVEL))
     }
 }
 
-/// Default implementation of ScopeFormat.
 impl Default for ScopeFormat {
     fn default() -> Self {
         Self {
@@ -48,6 +39,7 @@ impl Default for ScopeFormat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_invalid_description_format() {

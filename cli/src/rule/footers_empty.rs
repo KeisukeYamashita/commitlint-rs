@@ -1,7 +1,6 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::Level;
 
 /// FootersEmpty represents the footer-empty rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -11,23 +10,18 @@ pub struct FootersEmpty {
     level: Option<Level>,
 }
 
-impl Rule for FootersEmpty {
-    const NAME: &'static str = "footers-empty";
-    const LEVEL: Level = Level::Error;
+impl Check for FootersEmpty {
+    const KEY: &'static str = "footers-empty";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         "footers are empty".to_string()
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        if message.footers.as_ref().is_none_or(|f| f.is_empty()) {
-            return Some(Violation {
-                level: self.level.unwrap_or(Self::LEVEL),
-                message: self.message(message),
-            });
-        }
-
-        None
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        (!fields.has_footers).then(|| Violation {
+            level: self.level.unwrap_or(Self::LEVEL),
+            message: self.diagnostic(fields),
+        })
     }
 }
 
@@ -44,6 +38,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_non_empty_footer() {

@@ -1,22 +1,16 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.95-alpine3.23 AS builder
+FROM rust:1.100.1-alpine3.25 AS builder
 WORKDIR /app
 
-RUN  --mount=type=cache,target=/var/cache/apk,sharing=locked \
-    apk update \
-    && apk add --no-cache musl-dev
+RUN apk add --no-cache musl-dev
 
 COPY . .
-RUN cargo install --path ./cli && \
-    commitlint --version
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    cargo build --locked --release --package commitlint-rs
 
-FROM alpine
+FROM alpine:3.25
 LABEL maintainer="KeisukeYamashita <19yamashita15@gmail.com>"
-
-RUN  --mount=type=cache,target=/var/cache/apk,sharing=locked \
-    apk update \
-    && apk add --no-cache musl-dev
-
-COPY --from=builder /usr/local/cargo/bin/commitlint /usr/local/bin/commitlint
+COPY --from=builder /app/target/release/commitlint /usr/local/bin/commitlint
+RUN commitlint --version
 
 ENTRYPOINT [ "commitlint" ]

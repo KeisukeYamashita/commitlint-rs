@@ -1,7 +1,6 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::Level;
 
 /// BodyMaxLength represents the body-max-length rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -14,25 +13,21 @@ pub struct BodyMaxLength {
     length: usize,
 }
 
-impl Rule for BodyMaxLength {
-    const NAME: &'static str = "body-max-length";
-    const LEVEL: Level = Level::Error;
+impl Check for BodyMaxLength {
+    const KEY: &'static str = "body-max-length";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         format!("body is longer than {} characters", self.length)
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        if let Some(body) = &message.body {
-            if body.chars().nth(self.length).is_some() {
-                return Some(Violation {
-                    level: self.level.unwrap_or(Self::LEVEL),
-                    message: self.message(message),
-                });
-            }
-        }
-
-        None
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        fields
+            .body
+            .is_some_and(|body| exceeds_limit(body, self.length))
+            .then(|| Violation {
+                level: self.level.unwrap_or(Self::LEVEL),
+                message: self.diagnostic(fields),
+            })
     }
 }
 
@@ -45,9 +40,27 @@ impl Default for BodyMaxLength {
     }
 }
 
+fn exceeds_limit(body: &str, limit: usize) -> bool {
+    if body.len() <= limit {
+        return false;
+    }
+    let mut chars = body.chars();
+    for _ in 0..limit {
+        match chars.next() {
+            None => return false,
+            Some('\r') if chars.as_str().starts_with('\n') => {
+                chars.next();
+            }
+            _ => {}
+        }
+    }
+    chars.next().is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_long_body() {
