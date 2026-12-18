@@ -15,7 +15,7 @@ strip = true
 panic = "abort"
 
 [workspace.package]
-version = "0.2.5"
+version = "0.2.6"
 authors = ["KeisukeYamashita <19yamashita15@gmail.com>"]
 license = "MIT OR Apache-2.0"
 documentation = "https://keisukeyamashita.github.io/commitlint-rs"
