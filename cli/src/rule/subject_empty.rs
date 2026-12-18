@@ -8,13 +8,9 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct SubjectEmpty {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 }
 
-/// SubjectEmpty represents the subject-empty rule.
 impl Rule for SubjectEmpty {
     const NAME: &'static str = "subject-empty";
     const LEVEL: Level = Level::Error;
@@ -24,7 +20,11 @@ impl Rule for SubjectEmpty {
     }
 
     fn validate(&self, message: &Message) -> Option<Violation> {
-        if message.subject.is_none() {
+        if message
+            .subject
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+        {
             return Some(Violation {
                 level: self.level.unwrap_or(Self::LEVEL),
                 message: self.message(message),
@@ -35,7 +35,6 @@ impl Rule for SubjectEmpty {
     }
 }
 
-/// Default implementation of SubjectEmpty.
 impl Default for SubjectEmpty {
     fn default() -> Self {
         Self {

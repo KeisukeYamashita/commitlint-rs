@@ -8,16 +8,12 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct DescriptionMaxLength {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Length represents the maximum length of the description.
     length: usize,
 }
 
-/// DescriptionMaxLength represents the description-max-length rule.
 impl Rule for DescriptionMaxLength {
     const NAME: &'static str = "description-max-length";
     const LEVEL: Level = Level::Error;
@@ -28,7 +24,7 @@ impl Rule for DescriptionMaxLength {
 
     fn validate(&self, message: &Message) -> Option<Violation> {
         if let Some(desc) = &message.description {
-            if desc.len() >= self.length {
+            if desc.chars().nth(self.length).is_some() {
                 return Some(Violation {
                     level: self.level.unwrap_or(Self::LEVEL),
                     message: self.message(message),
@@ -40,7 +36,6 @@ impl Rule for DescriptionMaxLength {
     }
 }
 
-/// Default implementation of DescriptionMaxLength.
 impl Default for DescriptionMaxLength {
     fn default() -> Self {
         Self {
@@ -57,7 +52,7 @@ mod tests {
     #[test]
     fn test_long_description() {
         let rule = DescriptionMaxLength {
-            length: usize::MAX, // Long length for testing
+            length: usize::MAX,
             ..Default::default()
         };
         let message = Message {
@@ -76,7 +71,7 @@ mod tests {
     #[test]
     fn test_empty_description() {
         let rule = DescriptionMaxLength {
-            length: 10, // Short length for testing
+            length: 10,
             ..Default::default()
         };
         let message = Message {
@@ -95,7 +90,7 @@ mod tests {
     #[test]
     fn test_short_description() {
         let rule = DescriptionMaxLength {
-            length: 10, // Short length for testing
+            length: 10,
             ..Default::default()
         };
         let message = Message {

@@ -1,6 +1,6 @@
 use std::{fmt::Debug, sync::OnceLock};
 
-use crate::{message::Message, result::Violation};
+use crate::{message::Message, parser::SyntaxError, result::Violation};
 use serde::{Deserialize, Serialize};
 
 use self::{
@@ -123,9 +123,56 @@ pub struct Rules {
     pub type_max_length: Option<TypeMaxLength>,
 }
 
-/// Rule is a collection of rules.
 impl Rules {
+    // Keep this match exhaustive so new rules cannot bypass validation.
+    pub(crate) fn needs_fields(&self) -> bool {
+        !matches!(
+            self,
+            Self {
+                description_empty: _,
+                subject_empty: _,
+                type_empty: _,
+                body_empty: None,
+                body_max_length: None,
+                description_format: None,
+                description_max_length: None,
+                footers_empty: None,
+                scope: None,
+                scope_empty: None,
+                scope_format: None,
+                scope_max_length: None,
+                r#type: None,
+                type_format: None,
+                type_max_length: None,
+            }
+        )
+    }
+
     pub fn validate(&self, message: &Message) -> Vec<Violation> {
+        self.validate_checked(
+            message,
+            crate::parser::parse_fields(&message.raw, false).err(),
+        )
+    }
+
+    pub(crate) fn validate_checked(
+        &self,
+        message: &Message,
+        error: Option<SyntaxError>,
+    ) -> Vec<Violation> {
+        // Empty fields use their configured severity.
+        match error {
+            None => {}
+            Some(SyntaxError::EmptySubject) if self.subject_empty.is_some() => {}
+            Some(SyntaxError::MissingType) if self.type_empty.is_some() => {}
+            Some(SyntaxError::EmptyDescription) if self.description_empty.is_some() => {}
+            Some(error) => {
+                return vec![Violation {
+                    level: Level::Error,
+                    message: error.to_string(),
+                }]
+            }
+        }
         let mut results = Vec::new();
 
         if let Some(rule) = &self.body_empty {
@@ -153,6 +200,12 @@ impl Rules {
         }
 
         if let Some(rule) = &self.description_max_length {
+            if let Some(validation) = rule.validate(message) {
+                results.push(validation);
+            }
+        }
+
+        if let Some(rule) = &self.footers_empty {
             if let Some(validation) = rule.validate(message) {
                 results.push(validation);
             }
@@ -216,8 +269,6 @@ impl Rules {
     }
 }
 
-/// Default implementation of Rules.
-/// If no config files are specified, this will be used.
 impl Default for Rules {
     fn default() -> Self {
         Self {
@@ -240,19 +291,14 @@ impl Default for Rules {
     }
 }
 
-/// Rule trait represents a rule that can be applied to a text.
 pub trait Rule: Default {
-    /// The name of the rule.
-    /// Note that it should be unique
+    /// Unique configuration key.
     const NAME: &'static str;
 
-    /// The message to display when the rule fails.
     fn message(&self, message: &Message) -> String;
 
-    /// The level of the rule.
     const LEVEL: Level;
 
-    /// Validate the given text.
     fn validate(&self, message: &Message) -> Option<Violation>;
 }
 

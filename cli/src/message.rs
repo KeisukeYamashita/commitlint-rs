@@ -1,58 +1,26 @@
 use crate::{
     config::Config,
-    git::{parse_commit_message, parse_subject},
+    git::{footer_map, normalize_lines, parse_commit_message, parse_subject},
+    parser::{self, Commit},
     result::Result as LintResult,
 };
 use std::{collections::HashMap, fmt::Error};
 
-/// Message represents a single commit message.
-///
-///
-/// ```code
-/// <type>[optional scope]: <description>
-///
-/// [optional body]
-///
-/// [optional footer(s)]
-/// ```
-///
 #[derive(Clone, Debug)]
 pub struct Message {
-    /// Body part of the commit message.
     pub body: Option<String>,
-
-    /// Description part of the commit message.
     pub description: Option<String>,
-    /// Footers part of the commit message.
+    /// Repeated values are joined with newlines. [Message::parsed] keeps them separate.
     pub footers: Option<HashMap<String, String>>,
-
-    /// Raw commit message (or any input from stdin) including the body and footers.
     pub raw: String,
-
-    /// Type part of the commit message.
     pub r#type: Option<String>,
-
-    /// Scope part of the commit message.
     pub scope: Option<String>,
-
-    /// Subject part of the commit message.
     pub subject: Option<String>,
 }
 
-/// Message represents a commit message.
 impl Message {
-    /// Create a new Message.
     pub fn new(raw: String) -> Self {
-        Self::parse(raw, true)
-    }
-
-    fn parse(raw: String, include_body: bool) -> Self {
-        let (subject, body, footers) = if include_body {
-            parse_commit_message(&raw)
-        } else {
-            let subject = raw.lines().next().unwrap_or_default().trim();
-            (subject.to_owned(), None, None)
-        };
+        let (subject, body, footers) = parse_commit_message(&raw);
         let (r#type, scope, description) = parse_subject(&subject);
         Self {
             body,
@@ -64,18 +32,53 @@ impl Message {
             subject: Some(subject),
         }
     }
+
+    /// Reparse the original input with strict syntax checks.
+    pub fn parsed(&self) -> Result<Commit<'_>, parser::SyntaxError> {
+        parser::parse(&self.raw)
+    }
+
+    pub fn is_breaking(&self) -> bool {
+        self.parsed().is_ok_and(|commit| commit.is_breaking())
+    }
 }
 
-/// Parse only the fields needed by the configured rules and validate the message.
 pub fn validate_raw(raw: String, config: &Config) -> Result<LintResult, Error> {
     let rules = &config.rules;
-    let include_body = rules.body_empty.is_some()
-        || rules.body_max_length.is_some()
-        || rules.footers_empty.is_some();
-    validate(&Message::parse(raw, include_body), config)
+    let parsed = match parser::parse_fields(&raw, rules.footers_empty.is_some()) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            let violations = rules.validate_checked(&Message::new(raw), Some(error));
+            return Ok(LintResult { violations });
+        }
+    };
+    if !rules.needs_fields() {
+        return Ok(LintResult {
+            violations: Vec::new(),
+        });
+    }
+    let message = Message {
+        body: if rules.body_empty.is_some() || rules.body_max_length.is_some() {
+            parsed.body.map(normalize_lines)
+        } else {
+            None
+        },
+        footers: if rules.footers_empty.is_some() {
+            footer_map(&parsed.footers)
+        } else {
+            None
+        },
+        description: Some(parsed.description.to_owned()),
+        r#type: Some(parsed.kind.to_owned()),
+        scope: parsed.scope.map(str::to_owned),
+        subject: Some(parsed.subject.to_owned()),
+        raw,
+    };
+    Ok(LintResult {
+        violations: rules.validate_checked(&message, None),
+    })
 }
 
-/// Validate an already parsed commit message.
 pub fn validate(msg: &Message, config: &Config) -> Result<LintResult, Error> {
     let violations = config.rules.validate(msg);
     Ok(LintResult { violations })

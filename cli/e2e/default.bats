@@ -31,6 +31,7 @@ Make it smart. But we should not be opinionated so the default is ignored.\" | c
     [ "$status" -eq 0 ]
 }
 
+# bats test_tags=default
 @test "empty" {
     run bash -c 'echo "" | commitlint'
     [ "$status" -eq 1 ]

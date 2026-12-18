@@ -8,13 +8,9 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct FootersEmpty {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 }
 
-/// FooterEmpty represents the footer-empty rule.
 impl Rule for FootersEmpty {
     const NAME: &'static str = "footers-empty";
     const LEVEL: Level = Level::Error;
@@ -24,7 +20,7 @@ impl Rule for FootersEmpty {
     }
 
     fn validate(&self, message: &Message) -> Option<Violation> {
-        if message.footers.is_none() {
+        if message.footers.as_ref().is_none_or(|f| f.is_empty()) {
             return Some(Violation {
                 level: self.level.unwrap_or(Self::LEVEL),
                 message: self.message(message),
@@ -35,7 +31,6 @@ impl Rule for FootersEmpty {
     }
 }
 
-/// Default implementation of FooterEmpty.
 impl Default for FootersEmpty {
     fn default() -> Self {
         Self {

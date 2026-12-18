@@ -8,9 +8,6 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Scope {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Options represents the options of the rule.
@@ -22,7 +19,6 @@ pub struct Scope {
     optional: bool,
 }
 
-/// Scope represents the scope rule.
 impl Rule for Scope {
     const NAME: &'static str = "scope";
     const LEVEL: Level = Level::Error;
@@ -47,7 +43,12 @@ impl Rule for Scope {
             Some(scope) if scope.is_empty() && self.options.is_empty() => {
                 return None;
             }
-            Some(scope) if self.options.contains(scope) => {
+            Some(scope)
+                if self
+                    .options
+                    .iter()
+                    .any(|option| crate::parser::eq_ignore_case(option, scope)) =>
+            {
                 return None;
             }
             _ => {}
@@ -60,7 +61,6 @@ impl Rule for Scope {
     }
 }
 
-/// Default implementation of Scope.
 impl Default for Scope {
     fn default() -> Self {
         Self {

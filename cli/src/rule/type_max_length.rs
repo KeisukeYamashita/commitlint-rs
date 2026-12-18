@@ -8,16 +8,12 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct TypeMaxLength {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Length represents the maximum length of the type.
     length: usize,
 }
 
-/// TypeMaxLength represents the type-max-length rule.
 impl Rule for TypeMaxLength {
     const NAME: &'static str = "type-max-length";
     const LEVEL: Level = Level::Error;
@@ -28,7 +24,7 @@ impl Rule for TypeMaxLength {
 
     fn validate(&self, message: &Message) -> Option<Violation> {
         if let Some(t) = &message.r#type {
-            if t.len() >= self.length {
+            if t.chars().nth(self.length).is_some() {
                 return Some(Violation {
                     level: self.level.unwrap_or(Self::LEVEL),
                     message: self.message(message),
@@ -40,7 +36,6 @@ impl Rule for TypeMaxLength {
     }
 }
 
-/// Default implementation of TypeMaxLength.
 impl Default for TypeMaxLength {
     fn default() -> Self {
         Self {
@@ -57,7 +52,7 @@ mod tests {
     #[test]
     fn test_long_type() {
         let rule = TypeMaxLength {
-            length: usize::MAX, // Long length for testing
+            length: usize::MAX,
             ..Default::default()
         };
         let message = Message {
@@ -76,7 +71,7 @@ mod tests {
     #[test]
     fn test_no_type() {
         let rule = TypeMaxLength {
-            length: usize::MAX, // Long length for testing
+            length: usize::MAX,
             ..Default::default()
         };
         let message = Message {
@@ -95,7 +90,7 @@ mod tests {
     #[test]
     fn test_short_type() {
         let rule = TypeMaxLength {
-            length: 3, // Short length for testing
+            length: 3,
             ..Default::default()
         };
         let message = Message {

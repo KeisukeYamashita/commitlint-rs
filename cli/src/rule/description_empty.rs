@@ -8,13 +8,9 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct DescriptionEmpty {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 }
 
-/// DescriptionEmpty represents the description-empty rule.
 impl Rule for DescriptionEmpty {
     const NAME: &'static str = "description-empty";
     const LEVEL: Level = Level::Error;
@@ -29,7 +25,7 @@ impl Rule for DescriptionEmpty {
                 level: self.level.unwrap_or(Self::LEVEL),
                 message: self.message(message),
             }),
-            Some(ref desc) if desc.is_empty() => Some(Violation {
+            Some(ref desc) if desc.trim().is_empty() => Some(Violation {
                 level: self.level.unwrap_or(Self::LEVEL),
                 message: self.message(message),
             }),
@@ -38,7 +34,6 @@ impl Rule for DescriptionEmpty {
     }
 }
 
-/// Default implementation of DescriptionEmpty.
 impl Default for DescriptionEmpty {
     fn default() -> Self {
         Self {
