@@ -1,20 +1,13 @@
 mod args;
-mod config;
-mod git;
-mod message;
-mod result;
-mod rule;
 
 use args::Args;
-use clap::Parser;
-use message::validate;
-
+use commitlint_rs::{config, message::validate_raw, rule::Level};
 use std::process::exit;
 
 fn main() {
-    let args = Args::parse();
+    let mut args = Args::from_env();
 
-    let config = match config::load(args.config.clone()) {
+    let config = match config::load(args.config.take()) {
         Ok(c) => c,
         Err(err) => {
             eprintln!("Failed to load config: {}", err);
@@ -26,42 +19,26 @@ fn main() {
         println!("{}", config);
     }
 
-    let messages = match args.read() {
-        Ok(messages) => messages,
-        Err(err) => {
-            eprintln!("Failed to read commit messages: {}", err);
-            exit(1)
-        }
-    };
-
-    let results = messages
-        .iter()
-        .map(|message| validate(message, &config))
-        .collect::<Vec<_>>();
-
-    let mut has_error: bool = false;
-    for result in &results {
-        if let Err(err) = result {
-            eprintln!("{}", err);
-        }
-
-        if let Ok(h) = result {
-            if !h.violations.is_empty() {
-                for violation in &h.violations {
-                    match violation.level {
-                        rule::Level::Error => {
-                            eprintln!("{}", violation.message);
-                            has_error = true
-                        }
-                        rule::Level::Warning => {
-                            println!("{}", violation.message);
-                        }
-                        _ => {}
-                    }
+    let mut has_error = false;
+    args.for_each_message(|raw| {
+        let result = match validate_raw(raw, &config) {
+            Ok(result) => result,
+            Err(err) => {
+                eprintln!("{}", err);
+                return;
+            }
+        };
+        for violation in result.violations {
+            match violation.level {
+                Level::Error => {
+                    eprintln!("{}", violation.message);
+                    has_error = true;
                 }
+                Level::Warning => println!("{}", violation.message),
+                Level::Ignore => {}
             }
         }
-    }
+    });
 
     if has_error {
         exit(1)

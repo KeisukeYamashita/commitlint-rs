@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use std::{fmt::Debug, sync::OnceLock};
 
 use crate::{message::Message, result::Violation};
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,36 @@ pub mod r#type;
 pub mod type_empty;
 pub mod type_format;
 pub mod type_max_length;
+
+/// Cache both valid and invalid patterns for the lifetime of a rule.
+/// Only the original pattern is part of the configuration.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(transparent)]
+struct Format {
+    pattern: String,
+    #[serde(skip)]
+    compiled: OnceLock<Result<regex::Regex, String>>,
+}
+
+impl Format {
+    fn mismatch(&self, field: &str) -> String {
+        format!("{field} format does not match format: {}", self.pattern)
+    }
+
+    fn validate(&self, field: &str, value: Option<&str>, level: Level) -> Option<Violation> {
+        let regex = self
+            .compiled
+            .get_or_init(|| regex::Regex::new(&self.pattern).map_err(|err| err.to_string()));
+        let message = match (regex, value) {
+            (Err(err), _) => err.clone(),
+            (Ok(_), None) => format!("found no {field}"),
+            (Ok(regex), Some(value)) if regex.is_match(value) => return None,
+            (Ok(_), Some(_)) => self.mismatch(field),
+        };
+        Some(Violation { level, message })
+    }
+}
 
 /// Rules represents the rules of commitlint.
 /// See: https://commitlint.js.org/reference/rules.html

@@ -1,7 +1,7 @@
 use crate::{message::Message, result::Violation, rule::Rule};
 use serde::{Deserialize, Serialize};
 
-use super::Level;
+use super::{Format, Level};
 
 /// TypeFormat represents the type-format rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -14,7 +14,7 @@ pub struct TypeFormat {
     level: Option<Level>,
 
     /// Format represents the format of the type.
-    format: Option<String>,
+    format: Option<Format>,
 }
 
 /// TypeFormat represents the type-format rule.
@@ -23,43 +23,15 @@ impl Rule for TypeFormat {
     const LEVEL: Level = Level::Error;
 
     fn message(&self, _message: &Message) -> String {
-        format!(
-            "type format does not match format: {}",
-            self.format.as_ref().unwrap()
-        )
+        self.format.as_ref().unwrap().mismatch("type")
     }
 
     fn validate(&self, message: &Message) -> Option<Violation> {
-        if let Some(format) = &self.format {
-            let regex = match regex::Regex::new(format) {
-                Ok(regex) => regex,
-                Err(err) => {
-                    return Some(Violation {
-                        level: self.level.unwrap_or(Self::LEVEL),
-                        message: err.to_string(),
-                    });
-                }
-            };
-
-            match &message.r#type {
-                None => {
-                    return Some(Violation {
-                        level: self.level.unwrap_or(Self::LEVEL),
-                        message: "found no type".to_string(),
-                    });
-                }
-                Some(description) => {
-                    if !regex.is_match(description) {
-                        return Some(Violation {
-                            level: self.level.unwrap_or(Self::LEVEL),
-                            message: self.message(message),
-                        });
-                    }
-                }
-            }
-        }
-
-        None
+        self.format.as_ref()?.validate(
+            "type",
+            message.r#type.as_deref(),
+            self.level.unwrap_or(Self::LEVEL),
+        )
     }
 }
 
@@ -79,10 +51,7 @@ mod tests {
 
     #[test]
     fn test_invalid_description_format() {
-        let rule = TypeFormat {
-            format: Some(r"^[a-z].*".to_string()),
-            ..Default::default()
-        };
+        let rule: TypeFormat = serde_json::from_str(r#"{"format":"^[a-z].*"}"#).unwrap();
 
         let message = Message {
             body: None,
@@ -99,10 +68,7 @@ mod tests {
 
     #[test]
     fn test_valid_description_format() {
-        let rule = TypeFormat {
-            format: Some(r"^[a-z].*".to_string()),
-            ..Default::default()
-        };
+        let rule: TypeFormat = serde_json::from_str(r#"{"format":"^[a-z].*"}"#).unwrap();
 
         let message = Message {
             body: None,
@@ -125,10 +91,7 @@ mod tests {
 
     #[test]
     fn test_invalid_regex() {
-        let rule = TypeFormat {
-            format: Some(r"(".to_string()),
-            ..Default::default()
-        };
+        let rule: TypeFormat = serde_json::from_str(r#"{"format":"("}"#).unwrap();
 
         let message = Message {
             body: None,

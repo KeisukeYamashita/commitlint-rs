@@ -34,18 +34,9 @@ impl fmt::Display for Config {
 
 /// Load configuration from the specified path.
 pub fn load(path: Option<PathBuf>) -> Result<Config, String> {
-    let config_file = match &path {
-        Some(p) => Some(p.clone()),
-        None => find_config_file(PathBuf::from(DEFAULT_CONFIG_ROOT)),
-    };
-
-    match (config_file, path) {
-        // If the file was specified and found, load it.
-        (Some(p), _) => load_config_file(p),
-        // If the file was not specified and not found, return default config.
-        (None, None) => Ok(Config::default()),
-        // If the was explicitly specified but not found, return an error.
-        (None, Some(p)) => Err(format!("Configuration file not found in {}", p.display())),
+    match path.or_else(|| find_config_file(PathBuf::from(DEFAULT_CONFIG_ROOT))) {
+        Some(path) => load_config_file(path),
+        None => Ok(Config::default()),
     }
 }
 
@@ -110,7 +101,7 @@ fn load_yaml_config_file(path: PathBuf) -> Result<Config, String> {
 /// First try to load it as JSON, then as YAML.
 /// If both fail, return an error.
 fn load_unknown_config_file(path: PathBuf) -> Result<Config, String> {
-    let text = fs::read_to_string(path.clone()).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
 
     if let Ok(config) = serde_json::from_str::<Config>(&text) {
         return Ok(config);
