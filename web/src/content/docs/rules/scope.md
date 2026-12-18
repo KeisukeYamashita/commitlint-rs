@@ -3,9 +3,9 @@ title: Scope
 description: Allowlist for scopes
 ---
 
-* Default:
-  * Level: `ignore`
-  * Optional: `false`
+* Default: `ignore`
+
+Both `options` and `optional` are required.
 
 In this example, we assumed that you have a project with the following scopes:
 
@@ -13,6 +13,7 @@ In this example, we assumed that you have a project with the following scopes:
 rules:
   scope:
     level: error
+    optional: false
     options:
       - api
       - web
@@ -39,6 +40,7 @@ chore(api): fix typo
 rules:
   scope:
     level: error
+    optional: false
     options:
       - api
       - web
@@ -63,7 +65,8 @@ With this configuration, `feat(api): xxx` and `feat: xxx` are valid commits.
 rules:
   scope:
     level: error
-    options: [] # or [""]
+    optional: false
+    options: []
   scope-empty:
     level: ignore
 ```

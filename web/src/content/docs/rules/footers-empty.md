@@ -3,7 +3,7 @@ title: Footers Empty
 description: Check if the footers exists
 ---
 
-* Default: `error`
+* Default: `ignore`
 
 ## ❌ Bad
 

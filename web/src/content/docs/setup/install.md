@@ -28,7 +28,7 @@ cargo binstall commitlint-rs
 ## Using Docker
 
 Commitlint is also available as a Docker image.
-You can pull it from [Docker Hub](https://hub.docker.com/repository/docker/1915keke/commitlint).
+You can pull it from [Docker Hub](https://hub.docker.com/r/1915keke/commitlint).
 
 ```console
 echo "feat: add search" | docker run --rm -i 1915keke/commitlint
@@ -42,4 +42,4 @@ git log -1 --format=%B | docker run --rm -i 1915keke/commitlint
 
 For commit ranges (`--from` and `--to`), run `commitlint` on a system with Git installed.
 
-See all available tags [here](https://hub.docker.com/repository/docker/1915keke/commitlint/tags?page=1&ordering=last_updated).
+See all available tags [here](https://hub.docker.com/r/1915keke/commitlint/tags).

@@ -29,7 +29,7 @@ feat(cli): add new flag
 
 ## Example
 
-### Description length should be less than or equal to 5
+### Scope length should be less than or equal to 5
 
 ```yaml
 rules:

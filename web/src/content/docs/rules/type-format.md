@@ -28,7 +28,7 @@ feat(cli): Added a new flag
 
 ## Example
 
-### Type must start with a capital letter
+### Type must start with a lowercase letter
 
 ```yaml
 rules:

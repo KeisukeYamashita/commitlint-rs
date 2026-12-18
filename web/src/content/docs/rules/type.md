@@ -38,8 +38,8 @@ rules:
   type:
     level: error
     options:
-      - api
-      - web
+      - feat
+      - fix
 ```
 
 ### Disallow all types
@@ -48,7 +48,7 @@ rules:
 rules:
   type:
     level: error
-    options: [] # or [""]
+    options: []
   type-empty:
     level: ignore
 ```

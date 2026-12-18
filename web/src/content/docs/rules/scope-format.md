@@ -28,7 +28,7 @@ feat(cli): added a new flag
 
 ## Example
 
-### Scope must start with a lower letter
+### Scope must contain only lowercase letters
 
 ```yaml
 rules:

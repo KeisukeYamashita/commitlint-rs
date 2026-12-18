@@ -3,7 +3,7 @@ title: Debug
 description: Debug your configurations
 ---
 
-You maybe wondering how you can debug your configurations. This is a common question and we have a few options for you to consider.
+You may be wondering how you can debug your configurations. This is a common question and we have a few options for you to consider.
 
 ## Debugging how a rule works
 
