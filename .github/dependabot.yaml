@@ -1,3 +1,7 @@
+# Every update lands in a grouped pull request, so each ecosystem opens at most
+# three: security fixes, minor and patch updates, and major updates.
+# Close a pull request you will not merge. Dependabot pauses itself once one
+# has been open and untouched for 90 days.
 version: 2
 updates:
   # Maintain dependencies for Rust (Cargo)
@@ -8,14 +12,26 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
+      cargo-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       cargo-minor:
+        applies-to: version-updates
         patterns:
           - "*"
         update-types:
           - "minor"
           - "patch"
+      cargo-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "major"
 
   # Maintain dependencies for Docker
   - package-ecosystem: "docker"
@@ -25,14 +41,22 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       docker-minor:
+        applies-to: version-updates
         patterns:
           - "*"
         update-types:
           - "minor"
           - "patch"
+      docker-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "major"
 
   # Maintain dependencies for GitHub Action
   - package-ecosystem: "github-actions"
@@ -42,14 +66,29 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    ignore:
+      # Pinned to the v1 branch on purpose. The toolchain comes from the `toolchain` input.
+      - dependency-name: "dtolnay/rust-toolchain"
     groups:
+      actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       actions-minor:
+        applies-to: version-updates
         patterns:
           - "*"
         update-types:
           - "minor"
           - "patch"
+      actions-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "major"
 
   # Maintain dependencies for npm
   - package-ecosystem: "npm"
@@ -59,11 +98,23 @@ updates:
     directory: "/web"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       npm-minor:
+        applies-to: version-updates
         patterns:
           - "*"
         update-types:
           - "minor"
           - "patch"
+      npm-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "major"

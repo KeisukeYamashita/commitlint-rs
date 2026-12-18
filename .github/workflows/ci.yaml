@@ -61,3 +61,21 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2.9.3
       - run: cargo test
+
+  # Builds the docs site so npm dependency updates are checked before the release workflow runs
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
