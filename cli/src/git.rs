@@ -1,4 +1,10 @@
-use std::{collections::HashMap, env, path::PathBuf, process::Command};
+use std::{
+    collections::HashMap,
+    env,
+    io::{self, BufRead, BufReader},
+    path::PathBuf,
+    process::{Command, Stdio},
+};
 
 /// ReadCommitMessageOptions represents the options for reading commit messages.
 /// Transparently, it is defined to be similar to the behavior of the git log command.
@@ -49,55 +55,78 @@ pub fn edit_msg_path(cwd: &str) -> PathBuf {
     }
 }
 
-/// Get commit messages from git.
+/// Collect messages matching a pathspec for callers that need the whole list.
 pub fn read(options: ReadCommitMessageOptions) -> Vec<String> {
-    // Configure revision range following the git spec.
-    //
-    // See: https://git-scm.com/docs/git-log#Documentation/git-log.txt-ltrevision-rangegt
-    //
-    // Make a range if both `from` and `to` are specified, then assign from..to.
-    // If both are not specified, then assign HEAD.
-    let range = match (options.from, options.to) {
-        (Some(from), Some(to)) => format!("{}..{}", from, to),
-        (Some(from), None) => format!("{}..HEAD", from),
-        (None, Some(to)) => format!("HEAD..{}", to),
-        (None, None) => "HEAD".to_string(),
-    };
-
-    // See https://git-scm.com/docs/git-log
-    let stdout = Command::new("git")
-        .arg("log")
-        .arg("--pretty=%B")
-        .arg("--no-merges")
-        .arg("--no-decorate")
-        .arg("--reverse")
-        .arg(range)
-        .arg("--") // Explicitly specify the end of options as described https://git-scm.com/docs/git-log#Documentation/git-log.txt---ltpathgt82308203
-        .arg(options.path)
-        .output()
-        .expect("Failed to execute git log")
-        .stdout;
-
-    let stdout = String::from_utf8_lossy(&stdout);
-    extract_commit_messages(&stdout)
+    let mut messages = Vec::new();
+    let mut command = log_command(options.from.as_deref(), options.to.as_deref());
+    command.arg(options.path);
+    stream_log(command, |message| {
+        messages.push(message.trim().replace("\r\n", "\n"));
+    })
+    .expect("Failed to read git log");
+    messages
 }
 
-fn extract_commit_messages(input: &str) -> Vec<String> {
-    let mut messages = Vec::new();
-    let mut start = 0;
-    let mut offset = 0;
-    for line in input.split_inclusive('\n') {
-        let header = line.strip_suffix('\n').unwrap_or(line);
-        if let Some(hash) = header.strip_prefix("commit ") {
-            if hash.len() == 40 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-                messages.push(input[start..offset].trim().replace("\r\n", "\n"));
-                start = offset + line.len();
-            }
-        }
-        offset += line.len();
+/// Visit each non-merge commit in the range, oldest first, using one Git process.
+pub fn for_each_commit(
+    cwd: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+    visit: impl FnMut(String),
+) -> io::Result<()> {
+    let mut command = log_command(from, to);
+    // A pathspec would make Git compare trees and omit commits with no file changes.
+    command.current_dir(cwd);
+    stream_log(command, visit)
+}
+
+fn log_command(from: Option<&str>, to: Option<&str>) -> Command {
+    let range = match (from, to) {
+        (None, None) => "HEAD".to_owned(),
+        _ => format!("{}..{}", from.unwrap_or("HEAD"), to.unwrap_or("HEAD")),
+    };
+
+    // NUL terminates each raw message, including empty messages. A line that
+    // looks like a Git header inside the body is ordinary message text.
+    let mut command = Command::new("git");
+    command.args([
+        "log",
+        "--format=%B",
+        "-z",
+        "--no-merges",
+        "--no-decorate",
+        "--no-show-signature",
+        "--reverse",
+        "--end-of-options",
+        &range,
+        "--",
+    ]);
+    command
+}
+
+fn stream_log(mut command: Command, visit: impl FnMut(String)) -> io::Result<()> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let stdout = child.stdout.take().expect("git stdout is piped");
+    let result = read_messages(BufReader::new(stdout), visit);
+    // Reap Git even if the pipe failed before EOF.
+    let status = child.wait()?;
+    result?;
+    if !status.success() {
+        return Err(io::Error::other(format!("git log failed with {status}")));
     }
-    messages.push(input[start..].trim().replace("\r\n", "\n"));
-    messages
+    Ok(())
+}
+
+fn read_messages(reader: impl BufRead, mut visit: impl FnMut(String)) -> io::Result<()> {
+    for record in reader.split(0) {
+        let message = String::from_utf8(record?)
+            .unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned());
+        visit(message);
+    }
+    Ok(())
 }
 
 /// Parse a commit message and return the subject, body, and footers.
@@ -182,14 +211,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extracts_messages_at_complete_git_headers_only() {
-        let hash = "a1".repeat(20);
-        let log = format!("feat: first\r\n\r\ncommit short\ncommit {hash}\nfix: last\n");
-        assert_eq!(
-            extract_commit_messages(&log),
-            ["feat: first\n\ncommit short", "fix: last"]
-        );
-        assert_eq!(extract_commit_messages(""), [""]);
+    fn reads_nul_terminated_messages_across_buffer_boundaries() {
+        let first = format!("feat: 一\r\n\r\ncommit {}\n", "a1".repeat(20));
+        let log = format!("{first}\0\0fix: last\0");
+        let mut messages = Vec::new();
+        read_messages(BufReader::with_capacity(3, log.as_bytes()), |msg| {
+            messages.push(msg)
+        })
+        .unwrap();
+        assert_eq!(messages, [first.as_str(), "", "fix: last"]);
+    }
+
+    #[test]
+    fn empty_log_has_no_messages() {
+        read_messages(&b""[..], |_| panic!("unexpected message")).unwrap();
+    }
+
+    #[test]
+    fn invalid_utf8_does_not_affect_the_next_message() {
+        let mut messages = Vec::new();
+        read_messages(&b"fix: \xff\0feat: ok\0"[..], |msg| messages.push(msg)).unwrap();
+        assert_eq!(messages, ["fix: �", "feat: ok"]);
     }
 
     #[test]

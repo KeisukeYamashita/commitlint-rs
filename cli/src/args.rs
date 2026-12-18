@@ -1,12 +1,12 @@
 use std::{
     ffi::OsString,
-    io::{stdin, IsTerminal, Read},
+    io::{self, stdin, IsTerminal, Read},
     path::PathBuf,
 };
 
 use clap::Parser;
 
-use commitlint_rs::git::{self, ReadCommitMessageOptions};
+use commitlint_rs::git;
 
 /// Cli represents the command line arguments.
 ///
@@ -27,7 +27,7 @@ pub struct Args {
     #[arg(short = 'e', long)]
     pub edit: Option<String>,
 
-    /// Lower end of the commit range to lint
+    /// Lower bound of the commit range (exclusive). A range takes precedence over stdin.
     #[arg(short = 'f', long)]
     pub from: Option<String>,
 
@@ -35,7 +35,7 @@ pub struct Args {
     #[arg(long = "print-config")]
     pub print_config: bool,
 
-    /// Upper end of the commit range to lint
+    /// Upper bound of the commit range (inclusive, defaults to HEAD)
     #[arg(short = 't', long)]
     pub to: Option<String>,
 }
@@ -71,57 +71,25 @@ impl Args {
         Some(parsed)
     }
 
-    /// Check wether the commit message is from stdin or not.
-    ///
-    /// Inspired by https://github.com/conventional-changelog/commitlint/blob/af2f3a82d38ea0272578c8066565a0e6cf5810b0/%40commitlint/cli/src/cli.ts#L336
-    fn has_stdin(&self) -> bool {
-        !stdin().is_terminal()
-    }
-
     /// Pass each input to the linter without keeping a batch of parsed messages.
-    pub fn for_each_message(self, mut lint: impl FnMut(String)) {
-        // Check first whether or not the --edit option was supplied. When running from tooling such as
-        // `pre-commit`, stdin exists, so this needs to come first.
-        if let Some(edit) = self.edit.as_deref() {
-            if edit != "false" {
-                let msg = std::fs::read_to_string(edit)
-                    .unwrap_or_else(|_| panic!("Failed to read commit message from {}", edit));
-                return lint(msg);
-            }
-        }
-
-        // Otherwise, check for stdin and use the incoming text buffer from there if so.
-        if self.has_stdin() {
+    pub fn for_each_message(self, mut lint: impl FnMut(String)) -> io::Result<()> {
+        // Hooks and CI often provide non-terminal stdin even with an explicit input.
+        let path = if let Some(edit) = self.edit.filter(|edit| edit != "false") {
+            PathBuf::from(edit)
+        } else if self.from.is_some() || self.to.is_some() {
+            return git::for_each_commit(&self.cwd, self.from.as_deref(), self.to.as_deref(), lint);
+        } else if !stdin().is_terminal() {
             let mut buffer = String::new();
-            stdin()
-                .read_to_string(&mut buffer)
-                .expect("Failed to read commit messages from stdin");
-            return lint(buffer);
-        }
-
-        if self.from.is_some() || self.to.is_some() {
-            // Reading directly from Git if from or to is specified.
-            let config = ReadCommitMessageOptions {
-                from: self.from,
-                path: self.cwd,
-                to: self.to,
-            };
-
-            for message in git::read(config) {
-                lint(message);
-            }
-            return;
-        }
-
-        // Use git::edit_msg_path to correctly resolve COMMIT_EDITMSG, supporting git worktrees.
-        let default_path = git::edit_msg_path(&self.cwd);
-        let msg = std::fs::read_to_string(&default_path).unwrap_or_else(|_| {
-            panic!(
-                "Failed to read commit message from {}",
-                default_path.display()
-            )
-        });
-        lint(msg);
+            stdin().read_to_string(&mut buffer)?;
+            lint(buffer);
+            return Ok(());
+        } else {
+            git::edit_msg_path(&self.cwd)
+        };
+        let message = std::fs::read_to_string(&path)
+            .map_err(|err| io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
+        lint(message);
+        Ok(())
     }
 }
 
