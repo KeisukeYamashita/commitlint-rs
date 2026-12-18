@@ -1,41 +1,34 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Format, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::{Format, Level};
 
 /// DescriptionFormat represents the description-format rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct DescriptionFormat {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Format represents the format of the description.
     format: Option<Format>,
 }
 
-/// DescriptionFormat represents the description-format rule.
-impl Rule for DescriptionFormat {
-    const NAME: &'static str = "description-format";
-    const LEVEL: Level = Level::Error;
+impl Check for DescriptionFormat {
+    const KEY: &'static str = "description-format";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         self.format.as_ref().unwrap().mismatch("description")
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
         self.format.as_ref()?.validate(
             "description",
-            message.description.as_deref(),
+            fields.description,
             self.level.unwrap_or(Self::LEVEL),
         )
     }
 }
 
-/// Default implementation of DescriptionFormat.
 impl Default for DescriptionFormat {
     fn default() -> Self {
         Self {
@@ -48,6 +41,7 @@ impl Default for DescriptionFormat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_invalid_description_format() {

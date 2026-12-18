@@ -1,6 +1,6 @@
 use std::{
     ffi::OsString,
-    io::{self, stdin, IsTerminal, Read},
+    io::{self, IsTerminal, Read, stdin},
     path::PathBuf,
 };
 
@@ -71,24 +71,28 @@ impl Args {
         Some(parsed)
     }
 
-    /// Pass each input to the linter without keeping a batch of parsed messages.
-    pub fn for_each_message(self, mut lint: impl FnMut(String)) -> io::Result<()> {
+    pub fn for_each_message(self, mut lint: impl FnMut(&str)) -> io::Result<()> {
         // Hooks and CI often provide non-terminal stdin even with an explicit input.
         let path = if let Some(edit) = self.edit.filter(|edit| edit != "false") {
             PathBuf::from(edit)
         } else if self.from.is_some() || self.to.is_some() {
-            return git::for_each_commit(&self.cwd, self.from.as_deref(), self.to.as_deref(), lint);
+            return git::for_each_commit_ref(
+                &self.cwd,
+                self.from.as_deref(),
+                self.to.as_deref(),
+                lint,
+            );
         } else if !stdin().is_terminal() {
             let mut buffer = String::new();
             stdin().read_to_string(&mut buffer)?;
-            lint(buffer);
+            lint(&buffer);
             return Ok(());
         } else {
             git::edit_msg_path(&self.cwd)
         };
         let message = std::fs::read_to_string(&path)
             .map_err(|err| io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
-        lint(message);
+        lint(&message);
         Ok(())
     }
 }

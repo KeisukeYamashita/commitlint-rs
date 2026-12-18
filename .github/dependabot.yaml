@@ -64,9 +64,6 @@ updates:
       interval: "monthly"
     cooldown:
       default-days: 7
-    ignore:
-      # Pinned to the v1 branch on purpose
-      - dependency-name: "dtolnay/rust-toolchain"
     groups:
       actions-security:
         applies-to: security-updates

@@ -1,13 +1,17 @@
 use std::{fmt::Debug, sync::OnceLock};
 
-use crate::{message::Message, parser::SyntaxError, result::Violation};
+use crate::{
+    message::{Fields, Message},
+    parser::SyntaxError,
+    result::Violation,
+};
 use serde::{Deserialize, Serialize};
 
 use self::{
     body_empty::BodyEmpty, body_max_length::BodyMaxLength, description_empty::DescriptionEmpty,
     description_format::DescriptionFormat, description_max_length::DescriptionMaxLength,
-    footers_empty::FootersEmpty, r#type::Type, scope::Scope, scope_empty::ScopeEmpty,
-    scope_format::ScopeFormat, scope_max_length::ScopeMaxLength, subject_empty::SubjectEmpty,
+    footers_empty::FootersEmpty, scope::Scope, scope_empty::ScopeEmpty, scope_format::ScopeFormat,
+    scope_max_length::ScopeMaxLength, subject_empty::SubjectEmpty, r#type::Type,
     type_empty::TypeEmpty, type_format::TypeFormat, type_max_length::TypeMaxLength,
 };
 
@@ -27,10 +31,9 @@ pub mod type_empty;
 pub mod type_format;
 pub mod type_max_length;
 
-/// Cache both valid and invalid patterns for the lifetime of a rule.
-/// Only the original pattern is part of the configuration.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(inline))]
 #[serde(transparent)]
 struct Format {
     pattern: String,
@@ -150,14 +153,14 @@ impl Rules {
 
     pub fn validate(&self, message: &Message) -> Vec<Violation> {
         self.validate_checked(
-            message,
+            &Fields::from(message),
             crate::parser::parse_fields(&message.raw, false).err(),
         )
     }
 
     pub(crate) fn validate_checked(
         &self,
-        message: &Message,
+        fields: &Fields<'_>,
         error: Option<SyntaxError>,
     ) -> Vec<Violation> {
         // Empty fields use their configured severity.
@@ -170,100 +173,32 @@ impl Rules {
                 return vec![Violation {
                     level: Level::Error,
                     message: error.to_string(),
-                }]
+                }];
             }
         }
         let mut results = Vec::new();
-
-        if let Some(rule) = &self.body_empty {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
+        fn apply(rule: &Option<impl Check>, fields: &Fields<'_>, results: &mut Vec<Violation>) {
+            if let Some(rule) = rule
+                && let Some(violation) = rule.check(fields)
+            {
+                results.push(violation);
             }
         }
-
-        if let Some(rule) = &self.body_max_length {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.description_empty {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.description_format {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.description_max_length {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.footers_empty {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.scope {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.scope_empty {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.scope_format {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.scope_max_length {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.subject_empty {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.r#type {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.type_empty {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.type_format {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
-
-        if let Some(rule) = &self.type_max_length {
-            if let Some(validation) = rule.validate(message) {
-                results.push(validation);
-            }
-        }
+        apply(&self.body_empty, fields, &mut results);
+        apply(&self.body_max_length, fields, &mut results);
+        apply(&self.description_empty, fields, &mut results);
+        apply(&self.description_format, fields, &mut results);
+        apply(&self.description_max_length, fields, &mut results);
+        apply(&self.footers_empty, fields, &mut results);
+        apply(&self.scope, fields, &mut results);
+        apply(&self.scope_empty, fields, &mut results);
+        apply(&self.scope_format, fields, &mut results);
+        apply(&self.scope_max_length, fields, &mut results);
+        apply(&self.subject_empty, fields, &mut results);
+        apply(&self.r#type, fields, &mut results);
+        apply(&self.type_empty, fields, &mut results);
+        apply(&self.type_format, fields, &mut results);
+        apply(&self.type_max_length, fields, &mut results);
 
         results
     }
@@ -288,6 +223,25 @@ impl Default for Rules {
             type_format: None,
             type_max_length: None,
         }
+    }
+}
+
+trait Check: Default {
+    const KEY: &'static str;
+    fn diagnostic(&self, fields: &Fields<'_>) -> String;
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation>;
+}
+
+impl<T: Check> Rule for T {
+    const NAME: &'static str = T::KEY;
+    const LEVEL: Level = Level::Error;
+
+    fn message(&self, message: &Message) -> String {
+        self.diagnostic(&Fields::from(message))
+    }
+
+    fn validate(&self, message: &Message) -> Option<Violation> {
+        self.check(&Fields::from(message))
     }
 }
 

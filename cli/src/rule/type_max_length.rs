@@ -1,7 +1,6 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::Level;
 
 /// TypeMaxLength represents the description-max-length rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -14,25 +13,21 @@ pub struct TypeMaxLength {
     length: usize,
 }
 
-impl Rule for TypeMaxLength {
-    const NAME: &'static str = "type-max-length";
-    const LEVEL: Level = Level::Error;
+impl Check for TypeMaxLength {
+    const KEY: &'static str = "type-max-length";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         format!("type is longer than {} characters", self.length)
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        if let Some(t) = &message.r#type {
-            if t.chars().nth(self.length).is_some() {
-                return Some(Violation {
-                    level: self.level.unwrap_or(Self::LEVEL),
-                    message: self.message(message),
-                });
-            }
-        }
-
-        None
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        fields
+            .r#type
+            .is_some_and(|s| s.len() > self.length && s.chars().nth(self.length).is_some())
+            .then(|| Violation {
+                level: self.level.unwrap_or(Self::LEVEL),
+                message: self.diagnostic(fields),
+            })
     }
 }
 
@@ -48,6 +43,7 @@ impl Default for TypeMaxLength {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_long_type() {

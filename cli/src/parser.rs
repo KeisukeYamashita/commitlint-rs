@@ -166,19 +166,24 @@ pub(crate) fn header(subject: &str) -> Result<Commit<'_>, SyntaxError> {
 /// assert_eq!(commit.footer_values("refs").next(), Some("42"));
 /// ```
 pub fn parse(raw: &str) -> Result<Commit<'_>, SyntaxError> {
-    parse_fields(raw, true)
+    parse_fields(raw, true).map(|(commit, _)| commit)
 }
 
-pub(crate) fn parse_fields(raw: &str, collect_footers: bool) -> Result<Commit<'_>, SyntaxError> {
+pub(crate) fn parse_fields(
+    raw: &str,
+    collect_footers: bool,
+) -> Result<(Commit<'_>, bool), SyntaxError> {
     let (subject, rest) = split_subject(raw);
     let mut commit = header(subject)?;
     if commit.description.is_empty() {
         return Err(SyntaxError::EmptyDescription);
     }
-    if !rest.is_empty() {
-        commit.body = sections(rest, collect_footers.then_some(&mut commit.footers))?;
+    if rest.is_empty() {
+        return Ok((commit, false));
     }
-    Ok(commit)
+    let (body, has_footers) = sections(rest, collect_footers.then_some(&mut commit.footers))?;
+    commit.body = body;
+    Ok((commit, has_footers))
 }
 
 pub(crate) fn split_subject(raw: &str) -> (&str, &str) {
@@ -238,7 +243,7 @@ fn footer_start(line: &str) -> Result<Option<Footer<'_>>, SyntaxError> {
 pub(crate) fn sections<'a>(
     rest: &'a str,
     mut footers: Option<&mut Vec<Footer<'a>>>,
-) -> Result<Option<&'a str>, SyntaxError> {
+) -> Result<(Option<&'a str>, bool), SyntaxError> {
     let (first, rest) = rest.split_once('\n').unwrap_or((rest, ""));
     if !first.trim().is_empty() {
         return Err(SyntaxError::MissingBlankLine);
@@ -252,7 +257,7 @@ pub(crate) fn sections<'a>(
         && memchr::memchr2(b':', b'#', body.as_bytes()).is_none()
         && memchr::memchr2(b'B', b'b', body.as_bytes()).is_none()
     {
-        return Ok(Some(body));
+        return Ok((Some(body), false));
     }
 
     let mut offset = 0;
@@ -297,5 +302,8 @@ pub(crate) fn sections<'a>(
     if let Some((footer, start)) = pending {
         finish(footer, &rest[start..])?;
     }
-    Ok(body_start.map(|start| &rest[start..body_end]))
+    Ok((
+        body_start.map(|start| &rest[start..body_end]),
+        pending.is_some(),
+    ))
 }

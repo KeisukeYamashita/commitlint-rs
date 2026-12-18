@@ -65,7 +65,16 @@ pub fn for_each_commit(
     cwd: &str,
     from: Option<&str>,
     to: Option<&str>,
-    visit: impl FnMut(String),
+    mut visit: impl FnMut(String),
+) -> io::Result<()> {
+    for_each_commit_ref(cwd, from, to, |message| visit(message.to_owned()))
+}
+
+pub fn for_each_commit_ref(
+    cwd: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+    visit: impl FnMut(&str),
 ) -> io::Result<()> {
     let mut command = log_command(from, to);
     // A pathspec would omit empty commits.
@@ -95,7 +104,7 @@ fn log_command(from: Option<&str>, to: Option<&str>) -> Command {
     command
 }
 
-fn stream_log(mut command: Command, visit: impl FnMut(String)) -> io::Result<()> {
+fn stream_log(mut command: Command, visit: impl FnMut(&str)) -> io::Result<()> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -110,11 +119,15 @@ fn stream_log(mut command: Command, visit: impl FnMut(String)) -> io::Result<()>
     Ok(())
 }
 
-fn read_messages(reader: impl BufRead, mut visit: impl FnMut(String)) -> io::Result<()> {
-    for record in reader.split(0) {
-        let message = String::from_utf8(record?)
-            .unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned());
-        visit(message);
+fn read_messages(mut reader: impl BufRead, mut visit: impl FnMut(&str)) -> io::Result<()> {
+    let mut record = Vec::new();
+    while reader.read_until(0, &mut record)? != 0 {
+        let message = record.strip_suffix(&[0]).unwrap_or(&record);
+        match str::from_utf8(message) {
+            Ok(text) => visit(text),
+            Err(_) => visit(&String::from_utf8_lossy(message)),
+        }
+        record.clear();
     }
     Ok(())
 }
@@ -125,7 +138,7 @@ pub fn parse_commit_message(
 ) -> (String, Option<String>, Option<HashMap<String, String>>) {
     let (subject, rest) = crate::parser::split_subject(message);
     let mut footers = Vec::new();
-    let Ok(body) = crate::parser::sections(rest, Some(&mut footers)) else {
+    let Ok((body, _)) = crate::parser::sections(rest, Some(&mut footers)) else {
         return (subject.to_owned(), None, None);
     };
     (
@@ -135,11 +148,11 @@ pub fn parse_commit_message(
     )
 }
 
-pub(crate) fn normalize_lines(text: &str) -> String {
+fn normalize_lines(text: &str) -> String {
     text.replace("\r\n", "\n")
 }
 
-pub(crate) fn footer_map(footers: &[crate::parser::Footer<'_>]) -> Option<HashMap<String, String>> {
+fn footer_map(footers: &[crate::parser::Footer<'_>]) -> Option<HashMap<String, String>> {
     if footers.is_empty() {
         return None;
     }
@@ -183,7 +196,7 @@ mod tests {
         let log = format!("{first}\0\0fix: last\0");
         let mut messages = Vec::new();
         read_messages(BufReader::with_capacity(3, log.as_bytes()), |msg| {
-            messages.push(msg)
+            messages.push(msg.to_owned())
         })
         .unwrap();
         assert_eq!(messages, [first.as_str(), "", "fix: last"]);
@@ -195,9 +208,24 @@ mod tests {
     }
 
     #[test]
+    fn short_and_unterminated_records_after_a_large_commit() {
+        let first = "a".repeat(65536);
+        let log = format!("{first}\0x\0\0last");
+        let mut expected = [first.as_str(), "x", "", "last"].into_iter();
+        read_messages(BufReader::with_capacity(128, log.as_bytes()), |message| {
+            assert_eq!(Some(message), expected.next());
+        })
+        .unwrap();
+        assert_eq!(expected.next(), None);
+    }
+
+    #[test]
     fn invalid_utf8_does_not_affect_the_next_message() {
         let mut messages = Vec::new();
-        read_messages(&b"fix: \xff\0feat: ok\0"[..], |msg| messages.push(msg)).unwrap();
+        read_messages(&b"fix: \xff\0feat: ok\0"[..], |msg| {
+            messages.push(msg.to_owned())
+        })
+        .unwrap();
         assert_eq!(messages, ["fix: �", "feat: ok"]);
     }
 

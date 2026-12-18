@@ -1,7 +1,7 @@
 use commitlint_rs::{
     config::Config,
-    message::{validate, validate_raw, Message},
-    parser::{parse, SyntaxError},
+    message::{Message, validate, validate_raw, validate_str},
+    parser::{SyntaxError, parse},
     rule::Level,
 };
 
@@ -16,6 +16,7 @@ fn check(raw: &str, config: &Config) -> Vec<(Level, String)> {
             .collect::<Vec<_>>()
     };
     let fast = summarize(fast);
+    assert_eq!(fast, summarize(validate_str(raw, config)), "{raw:?}");
     assert_eq!(
         fast,
         summarize(owned),
@@ -32,14 +33,76 @@ fn valid(raw: &str) {
 #[test]
 fn examples() {
     let cases = [
-        ("feat: extend config\n\nBREAKING CHANGE: new defaults", "feat", None, false, "extend config", None, Some("new defaults"), 1),
-        ("feat!: retire endpoint", "feat", None, true, "retire endpoint", None, Some("retire endpoint"), 0),
-        ("feat(api)!: retire endpoint", "feat", Some("api"), true, "retire endpoint", None, Some("retire endpoint"), 0),
-        ("feat!: remove adapter\n\nBREAKING CHANGE: use v2", "feat", None, true, "remove adapter", None, Some("use v2"), 1),
-        ("docs: add examples", "docs", None, false, "add examples", None, None, 0),
-        ("feat(lang): support Japanese", "feat", Some("lang"), false, "support Japanese", None, None, 0),
-        ("fix: serialize writes\n\nUse a lock.\nKeep order.\n\nRetry on conflicts.\n\nReviewed-by: A\nRefs: #7",
-            "fix", None, false, "serialize writes", Some("Use a lock.\nKeep order.\n\nRetry on conflicts."), None, 2),
+        (
+            "feat: extend config\n\nBREAKING CHANGE: new defaults",
+            "feat",
+            None,
+            false,
+            "extend config",
+            None,
+            Some("new defaults"),
+            1,
+        ),
+        (
+            "feat!: retire endpoint",
+            "feat",
+            None,
+            true,
+            "retire endpoint",
+            None,
+            Some("retire endpoint"),
+            0,
+        ),
+        (
+            "feat(api)!: retire endpoint",
+            "feat",
+            Some("api"),
+            true,
+            "retire endpoint",
+            None,
+            Some("retire endpoint"),
+            0,
+        ),
+        (
+            "feat!: remove adapter\n\nBREAKING CHANGE: use v2",
+            "feat",
+            None,
+            true,
+            "remove adapter",
+            None,
+            Some("use v2"),
+            1,
+        ),
+        (
+            "docs: add examples",
+            "docs",
+            None,
+            false,
+            "add examples",
+            None,
+            None,
+            0,
+        ),
+        (
+            "feat(lang): support Japanese",
+            "feat",
+            Some("lang"),
+            false,
+            "support Japanese",
+            None,
+            None,
+            0,
+        ),
+        (
+            "fix: serialize writes\n\nUse a lock.\nKeep order.\n\nRetry on conflicts.\n\nReviewed-by: A\nRefs: #7",
+            "fix",
+            None,
+            false,
+            "serialize writes",
+            Some("Use a lock.\nKeep order.\n\nRetry on conflicts."),
+            None,
+            2,
+        ),
     ];
     for (raw, kind, scope, bang, description, body, breaking, count) in cases {
         valid(raw);
@@ -321,6 +384,28 @@ fn large_messages_keep_the_same_grammar() {
 fn configured(raw: &str, rules: &str) -> Vec<(Level, String)> {
     let config = serde_json::from_str(&format!(r#"{{"rules":{{{rules}}}}}"#)).unwrap();
     check(raw, &config)
+}
+
+#[test]
+fn borrowed_checks_count_crlf_once_and_preserve_violation_order() {
+    let rules = r#""body-max-length":{"length":3},"description-max-length":{"length":1},"footers-empty":{}"#;
+    for newline in ["\n", "\r\n"] {
+        let raw = "fix: ok\n\n一\n🌏a".replace('\n', newline);
+        let result = configured(&raw, rules);
+        assert_eq!(
+            result
+                .iter()
+                .map(|(_, text)| text.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "body is longer than 3 characters",
+                "description is longer than 1 characters",
+                "footers are empty"
+            ]
+        );
+        let raw = "fix: x\n\n一\n🌏\n\nRefs #1\nRefs #2".replace('\n', newline);
+        assert!(configured(&raw, rules).is_empty());
+    }
 }
 
 #[test]

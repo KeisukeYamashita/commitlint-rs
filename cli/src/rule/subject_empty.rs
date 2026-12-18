@@ -1,7 +1,6 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::Level;
 
 /// SubjectEmpty represents the subject-empty rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -11,27 +10,21 @@ pub struct SubjectEmpty {
     level: Option<Level>,
 }
 
-impl Rule for SubjectEmpty {
-    const NAME: &'static str = "subject-empty";
-    const LEVEL: Level = Level::Error;
+impl Check for SubjectEmpty {
+    const KEY: &'static str = "subject-empty";
 
-    fn message(&self, _message: &Message) -> String {
+    fn diagnostic(&self, _fields: &Fields<'_>) -> String {
         "subject is empty".to_string()
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        if message
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        fields
             .subject
-            .as_deref()
             .is_none_or(|s| s.trim().is_empty())
-        {
-            return Some(Violation {
+            .then(|| Violation {
                 level: self.level.unwrap_or(Self::LEVEL),
-                message: self.message(message),
-            });
-        }
-
-        None
+                message: self.diagnostic(fields),
+            })
     }
 }
 
@@ -46,6 +39,7 @@ impl Default for SubjectEmpty {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     #[test]
     fn test_non_empty_subject() {

@@ -1,7 +1,6 @@
-use crate::{message::Message, result::Violation, rule::Rule};
+use super::{Check, Level, Rule};
+use crate::{message::Fields, result::Violation};
 use serde::{Deserialize, Serialize};
-
-use super::Level;
 
 /// Scope represents the subject-empty rule.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -19,24 +18,23 @@ pub struct Scope {
     optional: bool,
 }
 
-impl Rule for Scope {
-    const NAME: &'static str = "scope";
-    const LEVEL: Level = Level::Error;
+impl Check for Scope {
+    const KEY: &'static str = "scope";
 
-    fn message(&self, message: &Message) -> String {
+    fn diagnostic(&self, fields: &Fields<'_>) -> String {
         if self.options.is_empty() {
             return "scopes are not allowed".to_string();
         }
 
         format!(
             "scope {} is not allowed. Only {:?} are allowed",
-            message.scope.as_ref().unwrap_or(&"".to_string()),
+            fields.scope.unwrap_or_default(),
             self.options
         )
     }
 
-    fn validate(&self, message: &Message) -> Option<Violation> {
-        match &message.scope {
+    fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
+        match fields.scope {
             None if self.options.is_empty() || self.optional => {
                 return None;
             }
@@ -56,7 +54,7 @@ impl Rule for Scope {
 
         Some(Violation {
             level: self.level.unwrap_or(Self::LEVEL),
-            message: self.message(message),
+            message: self.diagnostic(fields),
         })
     }
 }
@@ -74,6 +72,7 @@ impl Default for Scope {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::Message;
 
     mod empty_options {
         use super::*;

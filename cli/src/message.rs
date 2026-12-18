@@ -1,6 +1,6 @@
 use crate::{
     config::Config,
-    git::{footer_map, normalize_lines, parse_commit_message, parse_subject},
+    git::{parse_commit_message, parse_subject},
     parser::{self, Commit},
     result::Result as LintResult,
 };
@@ -43,40 +43,53 @@ impl Message {
     }
 }
 
+pub(crate) struct Fields<'a> {
+    pub subject: Option<&'a str>,
+    pub r#type: Option<&'a str>,
+    pub scope: Option<&'a str>,
+    pub description: Option<&'a str>,
+    pub body: Option<&'a str>,
+    pub has_footers: bool,
+}
+
+impl<'a> From<&'a Message> for Fields<'a> {
+    fn from(message: &'a Message) -> Self {
+        Self {
+            subject: message.subject.as_deref(),
+            r#type: message.r#type.as_deref(),
+            scope: message.scope.as_deref(),
+            description: message.description.as_deref(),
+            body: message.body.as_deref(),
+            has_footers: message.footers.as_ref().is_some_and(|map| !map.is_empty()),
+        }
+    }
+}
+
 pub fn validate_raw(raw: String, config: &Config) -> Result<LintResult, Error> {
+    Ok(validate_str(&raw, config))
+}
+
+pub fn validate_str(raw: &str, config: &Config) -> LintResult {
     let rules = &config.rules;
-    let parsed = match parser::parse_fields(&raw, rules.footers_empty.is_some()) {
-        Ok(parsed) => parsed,
+    let violations = match parser::parse_fields(raw, false) {
+        Ok(_) if !rules.needs_fields() => Vec::new(),
+        Ok((commit, has_footers)) => rules.validate_checked(
+            &Fields {
+                subject: Some(commit.subject),
+                r#type: Some(commit.kind),
+                scope: commit.scope,
+                description: Some(commit.description),
+                body: commit.body,
+                has_footers,
+            },
+            None,
+        ),
         Err(error) => {
-            let violations = rules.validate_checked(&Message::new(raw), Some(error));
-            return Ok(LintResult { violations });
+            let message = Message::new(raw.to_owned());
+            rules.validate_checked(&Fields::from(&message), Some(error))
         }
     };
-    if !rules.needs_fields() {
-        return Ok(LintResult {
-            violations: Vec::new(),
-        });
-    }
-    let message = Message {
-        body: if rules.body_empty.is_some() || rules.body_max_length.is_some() {
-            parsed.body.map(normalize_lines)
-        } else {
-            None
-        },
-        footers: if rules.footers_empty.is_some() {
-            footer_map(&parsed.footers)
-        } else {
-            None
-        },
-        description: Some(parsed.description.to_owned()),
-        r#type: Some(parsed.kind.to_owned()),
-        scope: parsed.scope.map(str::to_owned),
-        subject: Some(parsed.subject.to_owned()),
-        raw,
-    };
-    Ok(LintResult {
-        violations: rules.validate_checked(&message, None),
-    })
+    LintResult { violations }
 }
 
 pub fn validate(msg: &Message, config: &Config) -> Result<LintResult, Error> {

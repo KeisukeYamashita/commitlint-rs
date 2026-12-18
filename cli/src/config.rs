@@ -1,16 +1,8 @@
-use serde::{Deserialize, Serialize};
-use std::fmt;
-use std::{fs, path::PathBuf};
-
 use crate::rule::Rules;
+use serde::{Deserialize, Serialize};
+use std::{fmt, fs, io, path::PathBuf};
 
-/// Default Root config file path to search for.
-const DEFAULT_CONFIG_ROOT: &str = ".";
-
-/// Default commitlintrc configuration files
-/// If the user didn't specify a configuration file with -c or --config argument,
-/// we will try to find one of these files in the current directory.
-const DEFAULT_CONFIG_FILE: [&str; 4] = [
+const CONFIG_FILES: [&str; 4] = [
     ".commitlintrc",
     ".commitlintrc.json",
     ".commitlintrc.yaml",
@@ -27,92 +19,44 @@ pub struct Config {
 
 impl fmt::Display for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let s = serde_yaml::to_string(&self).unwrap();
-        write!(f, "{}", s)
+        f.write_str(&yaml_serde::to_string(self).map_err(|_| fmt::Error)?)
     }
 }
 
-/// Load configuration from the specified path.
 pub fn load(path: Option<PathBuf>) -> Result<Config, String> {
-    match path.or_else(|| find_config_file(PathBuf::from(DEFAULT_CONFIG_ROOT))) {
+    match path.or_else(|| find_config_file(PathBuf::from("."))) {
         Some(path) => load_config_file(path),
         None => Ok(Config::default()),
     }
 }
 
-/// Find configuration file in the specified path.
-/// Note that the first file found will be returned.
-pub fn find_config_file(path: PathBuf) -> Option<PathBuf> {
-    let mut path = path;
-    for file in DEFAULT_CONFIG_FILE.iter() {
+pub fn find_config_file(mut path: PathBuf) -> Option<PathBuf> {
+    for file in CONFIG_FILES {
         path.push(file);
         if path.exists() {
             return Some(path);
         }
         path.pop();
     }
-
     None
 }
 
-/// Load config file from the specified path.
 pub fn load_config_file(path: PathBuf) -> Result<Config, String> {
-    if !path.exists() {
-        return Err(format!(
-            "Configuration file not found in {}",
+    let text = fs::read_to_string(&path).map_err(|err| match err.kind() {
+        io::ErrorKind::NotFound => format!("Configuration file not found in {}", path.display()),
+        _ => format!(
+            "Failed to read configuration file {}: {err}",
             path.display()
-        ));
+        ),
+    })?;
+
+    match path.extension().and_then(|ext| ext.to_str()) {
+        Some("json") => serde_json::from_str(&text)
+            .map_err(|err| format!("Failed to parse configuration file: {err}")),
+        Some("yaml" | "yml") => yaml_serde::from_str(&text)
+            .map_err(|err| format!("Failed to parse configuration file: {err}")),
+        _ => serde_json::from_str(&text)
+            .or_else(|_| yaml_serde::from_str(&text))
+            .map_err(|_| format!("Failed to parse configuration file: {}", path.display())),
     }
-
-    match path.extension() {
-        Some(ext) => match ext.to_str() {
-            Some("json") => load_json_config_file(path),
-            Some("yaml") | Some("yml") => load_yaml_config_file(path),
-            _ => load_unknown_config_file(path),
-        },
-        None => Err(format!(
-            "Unsupported configuration file format: {}",
-            path.display()
-        )),
-    }
-}
-
-/// Load JSON config file from the specified path.
-fn load_json_config_file(path: PathBuf) -> Result<Config, String> {
-    let text = fs::read_to_string(path).unwrap();
-
-    match serde_json::from_str::<Config>(&text) {
-        Ok(config) => Ok(config),
-        Err(err) => Err(format!("Failed to parse configuration file: {}", err)),
-    }
-}
-
-/// Load YAML config file from the specified path.
-fn load_yaml_config_file(path: PathBuf) -> Result<Config, String> {
-    let text = fs::read_to_string(path).unwrap();
-
-    match serde_yaml::from_str::<Config>(&text) {
-        Ok(config) => Ok(config),
-        Err(err) => Err(format!("Failed to parse configuration file: {}", err)),
-    }
-}
-
-/// Try to load configuration file from the specified path.
-/// First try to load it as JSON, then as YAML.
-/// If both fail, return an error.
-fn load_unknown_config_file(path: PathBuf) -> Result<Config, String> {
-    let text = fs::read_to_string(&path).unwrap();
-
-    if let Ok(config) = serde_json::from_str::<Config>(&text) {
-        return Ok(config);
-    }
-
-    if let Ok(config) = serde_yaml::from_str::<Config>(&text) {
-        return Ok(config);
-    }
-
-    Err(format!(
-        "Failed to parse configuration file: {}",
-        path.display()
-    ))
 }
