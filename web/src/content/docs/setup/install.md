@@ -34,7 +34,7 @@ You can pull it from [Docker Hub](https://hub.docker.com/repository/docker/1915k
 echo "feat: add search" | docker run --rm -i 1915keke/commitlint
 ```
 
-The image contains only the `commitlint` binary. To lint the latest commit, pipe its message from Git on the host.
+The image contains only the `commitlint` binary. To lint the latest commit, run `git log` outside the container and pipe the message to `commitlint`.
 
 ```console
 git log -1 --format=%B | docker run --rm -i 1915keke/commitlint
