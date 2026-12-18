@@ -32,6 +32,7 @@ workflows:
         - 'docker/metadata-action@v6.2.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'ncipollo/release-action@v1.21.0'
+        - 'rust-lang/crates-io-auth-action@v1.0.6'
         - 'swatinem/rust-cache@v2.9.3'
         - 'withastro/action@v6.1.4'
 dependencies:
@@ -167,6 +168,11 @@ dependencies:
         commit: 'sha1-ebdfc4655a67997a255a63b9e4b71abf32c98e6b'
         owner_id: 48765237
         repo_id: 208637003
+    'rust-lang/crates-io-auth-action@v1.0.6':
+        ref: 'v1.0.6'
+        commit: 'sha1-3268eb413133e2960fa4ae0e963ca76380c54cd9'
+        owner_id: 5430905
+        repo_id: 1008931044
     'sksat/action-clippy@v1.1.1':
         ref: 'v1.1.1'
         commit: 'sha1-87e08e0c289f2654fe702b0aaf88c2f1027a3e57'

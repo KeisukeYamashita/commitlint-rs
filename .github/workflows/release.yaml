@@ -78,15 +78,20 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     environment: crate
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2.9.3
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@v1.0.6
       - run: cargo publish --locked --package commitlint-rs
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
   docker:
     needs: verify
