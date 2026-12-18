@@ -9,32 +9,46 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write # To write to release
-  id-token: write # To deploy to GitHub Pages
-  pages: write # To deploy to GitHub Pages
+  contents: read
 
 jobs:
+  verify:
+    if: github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that the tagged commit is on main
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - name: Match the tag to the crate version
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "commitlint-rs") | .version')
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+
   build:
+    needs: verify
     runs-on: ${{ matrix.config.os }}
     strategy:
       fail-fast: true
       matrix:
         config:
-          # See details fore GitHub Actions runners
-          # https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners/about-github-hosted-runners
           - os: ubuntu-latest
             rust_target: x86_64-unknown-linux-gnu
             ext: ""
-          - os: macos-latest # Cross compile from Apple Silicon
+          - os: macos-latest
             rust_target: x86_64-apple-darwin
             ext: ""
-          - os: macos-latest # (Apple Silicon)
+          - os: macos-latest
             rust_target: aarch64-apple-darwin
             ext: ""
           - os: windows-latest
             rust_target: x86_64-pc-windows-msvc
             ext: ".exe"
-          - os: windows-latest # Cross compile from x64
+          - os: windows-latest
             rust_target: aarch64-pc-windows-msvc
             ext: ".exe"
     steps:
@@ -47,7 +61,12 @@ jobs:
 
       - run: cargo build --locked --package commitlint-rs --release --target ${{ matrix.config.rust_target }}
 
-      - run: tar czvf commitlint-${{ github.ref_name }}-${{ matrix.config.rust_target }}.tar.gz -C target/${{ matrix.config.rust_target }}/release commitlint${{ matrix.config.ext }}
+      - name: Package binary
+        shell: bash
+        env:
+          TARGET: ${{ matrix.config.rust_target }}
+          EXT: ${{ matrix.config.ext }}
+        run: tar czf "commitlint-${GITHUB_REF_NAME}-${TARGET}.tar.gz" -C "target/${TARGET}/release" "commitlint${EXT}"
 
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -56,6 +75,7 @@ jobs:
           if-no-files-found: error
 
   crate:
+    needs: verify
     runs-on: ubuntu-latest
     environment: crate
     steps:
@@ -68,9 +88,8 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-  # Build each platform natively (no QEMU emulation) and push by digest,
-  # then the docker-merge job assembles the multi-arch manifest.
   docker:
+    needs: verify
     runs-on: ${{ matrix.os }}
     environment: docker
     strategy:
@@ -82,6 +101,10 @@ jobs:
           - os: ubuntu-24.04-arm
             platform: linux/arm64
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
       - id: platform
         run: echo "pair=${PLATFORM//\//-}" >> "$GITHUB_OUTPUT"
         env:
@@ -97,6 +120,9 @@ jobs:
       - id: build
         uses: docker/build-push-action@v7.4.0
         with:
+          context: .
+          pull: true
+          no-cache-filters: runtime
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=1915keke/commitlint,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}
@@ -155,6 +181,8 @@ jobs:
 
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     needs:
       - build
       - crate
@@ -173,6 +201,7 @@ jobs:
           generateReleaseNotes: true
 
   schema:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -187,11 +216,9 @@ jobs:
           path: schema.json
           if-no-files-found: error
 
-  web:
+  web-build:
+    needs: verify
     runs-on: ubuntu-latest
-    environment:
-      name: web
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -199,5 +226,16 @@ jobs:
       - uses: withastro/action@v6.1.4
         with:
           path: ./web
+
+  web:
+    needs: web-build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: web
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5.0.1
