@@ -8,16 +8,12 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct BodyMaxLength {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Length represents the maximum length of the body.
     length: usize,
 }
 
-/// BodyMaxLength represents the body-max-length rule.
 impl Rule for BodyMaxLength {
     const NAME: &'static str = "body-max-length";
     const LEVEL: Level = Level::Error;
@@ -28,7 +24,7 @@ impl Rule for BodyMaxLength {
 
     fn validate(&self, message: &Message) -> Option<Violation> {
         if let Some(body) = &message.body {
-            if body.len() >= self.length {
+            if body.chars().nth(self.length).is_some() {
                 return Some(Violation {
                     level: self.level.unwrap_or(Self::LEVEL),
                     message: self.message(message),
@@ -40,7 +36,6 @@ impl Rule for BodyMaxLength {
     }
 }
 
-/// Default implementation of BodyMaxLength.
 impl Default for BodyMaxLength {
     fn default() -> Self {
         Self {
@@ -57,7 +52,7 @@ mod tests {
     #[test]
     fn test_long_body() {
         let rule = BodyMaxLength {
-            length: usize::MAX, // Long length for testing
+            length: usize::MAX,
             ..Default::default()
         };
         let message = Message {
@@ -79,7 +74,7 @@ Hey!"
     #[test]
     fn test_no_body() {
         let rule = BodyMaxLength {
-            length: usize::MAX, // Long length for testing
+            length: usize::MAX,
             ..Default::default()
         };
         let message = Message {
@@ -98,7 +93,7 @@ Hey!"
     #[test]
     fn test_short_body() {
         let rule = BodyMaxLength {
-            length: 10, // Short length for testing
+            length: 10,
             ..Default::default()
         };
         let message = Message {

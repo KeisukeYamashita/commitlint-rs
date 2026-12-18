@@ -6,23 +6,16 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// ReadCommitMessageOptions represents the options for reading commit messages.
-/// Transparently, it is defined to be similar to the behavior of the git log command.
 #[derive(Clone, Debug)]
 pub struct ReadCommitMessageOptions {
-    /// From is the starting commit hash to read from.
+    /// Exclusive lower bound.
     pub from: Option<String>,
-
-    /// Path is the path to read commit messages from.
     pub path: String,
-
-    /// To is the ending commit hash to read to.
+    /// Inclusive upper bound.
     pub to: Option<String>,
 }
 
-/// Get the path to the COMMIT_EDITMSG file.
-///
-/// Use Git for linked worktrees, subdirectories and custom repository locations.
+/// Resolve `COMMIT_EDITMSG`, including in linked worktrees.
 pub fn edit_msg_path(cwd: &str) -> PathBuf {
     let local = PathBuf::from(cwd).join(".git").join("COMMIT_EDITMSG");
     if env::var_os("GIT_DIR").is_none()
@@ -55,19 +48,19 @@ pub fn edit_msg_path(cwd: &str) -> PathBuf {
     }
 }
 
-/// Collect messages matching a pathspec for callers that need the whole list.
+/// Collect messages matching a Git pathspec.
 pub fn read(options: ReadCommitMessageOptions) -> Vec<String> {
     let mut messages = Vec::new();
     let mut command = log_command(options.from.as_deref(), options.to.as_deref());
     command.arg(options.path);
     stream_log(command, |message| {
-        messages.push(message.trim().replace("\r\n", "\n"));
+        messages.push(message.trim_end_matches(['\r', '\n']).replace("\r\n", "\n"));
     })
     .expect("Failed to read git log");
     messages
 }
 
-/// Visit each non-merge commit in the range, oldest first, using one Git process.
+/// Visit non-merge commits oldest first.
 pub fn for_each_commit(
     cwd: &str,
     from: Option<&str>,
@@ -75,7 +68,7 @@ pub fn for_each_commit(
     visit: impl FnMut(String),
 ) -> io::Result<()> {
     let mut command = log_command(from, to);
-    // A pathspec would make Git compare trees and omit commits with no file changes.
+    // A pathspec would omit empty commits.
     command.current_dir(cwd);
     stream_log(command, visit)
 }
@@ -86,8 +79,6 @@ fn log_command(from: Option<&str>, to: Option<&str>) -> Command {
         _ => format!("{}..{}", from.unwrap_or("HEAD"), to.unwrap_or("HEAD")),
     };
 
-    // NUL terminates each raw message, including empty messages. A line that
-    // looks like a Git header inside the body is ordinary message text.
     let mut command = Command::new("git");
     command.args([
         "log",
@@ -111,7 +102,6 @@ fn stream_log(mut command: Command, visit: impl FnMut(String)) -> io::Result<()>
         .spawn()?;
     let stdout = child.stdout.take().expect("git stdout is piped");
     let result = read_messages(BufReader::new(stdout), visit);
-    // Reap Git even if the pipe failed before EOF.
     let status = child.wait()?;
     result?;
     if !status.success() {
@@ -129,81 +119,58 @@ fn read_messages(reader: impl BufRead, mut visit: impl FnMut(String)) -> io::Res
     Ok(())
 }
 
-/// Parse a commit message and return the subject, body, and footers.
-///
-/// Please refer the official documentation for the commit message format.
-/// See: https://www.conventionalcommits.org/en/v1.0.0/#summary
-///
-/// ```ignore
-/// <type>[optional scope]: <description> <-- Subject
-///
-/// [optional body] <-- Body
-///
-/// [optional footer(s)] <-- Footer
-/// ```
+/// Use [crate::parser::parse] to preserve footer order and duplicate keys.
 pub fn parse_commit_message(
     message: &str,
 ) -> (String, Option<String>, Option<HashMap<String, String>>) {
-    let mut lines = message.lines().map(str::trim);
-    let subject = lines.next().unwrap_or_default().to_owned();
-    let mut body = lines.find(|line| !line.is_empty()).map(str::to_owned);
-    if let Some(body) = &mut body {
-        for line in lines.by_ref().take_while(|line| !line.is_empty()) {
-            body.push('\n');
-            body.push_str(line);
-        }
-    }
-
-    let mut footer = None;
-    for line in lines {
-        if let Some((key, value)) = line.split_once(':') {
-            footer
-                .get_or_insert_with(HashMap::new)
-                .insert(key.trim().to_owned(), value.trim().to_owned());
-        }
-    }
-    (subject, body, footer)
-}
-
-/// Parse a commit message subject and return the type, scope, and description.
-///
-/// Note that exclamation mark is not respected as the existing commitlint
-/// does not have any rules for it.
-/// See: https://commitlint.js.org/reference/rules.html
-pub fn parse_subject(subject: &str) -> (Option<String>, Option<String>, Option<String>) {
-    match split_subject(subject) {
-        Some((kind, scope, description)) => (
-            Some(kind.to_owned()),
-            scope.map(str::to_owned),
-            Some(description.to_owned()),
-        ),
-        None => (None, None, Some(subject.to_owned())),
-    }
-}
-
-// Match the Unicode \w+ type without compiling a regex on every CLI invocation.
-fn split_subject(subject: &str) -> Option<(&str, Option<&str>, &str)> {
-    let (kind, rest) = subject.split_at(subject.find(['(', '!', ':'])?);
-    if kind.is_empty() || !kind.chars().all(regex_syntax::is_word_character) {
-        return None;
-    }
-
-    let (scope, rest) = if let Some(scoped) = rest.strip_prefix('(') {
-        let (scope, rest) = scoped.split_once(')')?;
-        if scope.is_empty() {
-            return None;
-        }
-        (Some(scope), rest)
-    } else {
-        (None, rest)
+    let (subject, rest) = crate::parser::split_subject(message);
+    let mut footers = Vec::new();
+    let Ok(body) = crate::parser::sections(rest, Some(&mut footers)) else {
+        return (subject.to_owned(), None, None);
     };
+    (
+        subject.to_owned(),
+        body.map(normalize_lines),
+        footer_map(&footers),
+    )
+}
 
-    let rest = rest.strip_prefix('!').unwrap_or(rest).strip_prefix(':')?;
-    let description = rest.strip_prefix(char::is_whitespace).unwrap_or(rest);
-    if description.contains('\n') {
+pub(crate) fn normalize_lines(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+pub(crate) fn footer_map(footers: &[crate::parser::Footer<'_>]) -> Option<HashMap<String, String>> {
+    if footers.is_empty() {
         return None;
     }
-    Some((kind, scope, description))
+    let mut map = HashMap::new();
+    for footer in footers {
+        let token = if footer.is_breaking() {
+            "BREAKING CHANGE"
+        } else {
+            footer.token
+        };
+        let value = normalize_lines(footer.value);
+        map.entry(token.to_owned())
+            .and_modify(|prev: &mut String| {
+                prev.push('\n');
+                prev.push_str(&value);
+            })
+            .or_insert(value);
+    }
+    Some(map)
+}
+
+/// Returns the type, scope and description, omitting `!`.
+pub fn parse_subject(subject: &str) -> (Option<String>, Option<String>, Option<String>) {
+    match crate::parser::header(subject) {
+        Ok(header) => (
+            Some(header.kind.to_owned()),
+            header.scope.map(str::to_owned),
+            Some(header.description.to_owned()),
+        ),
+        Err(_) => (None, None, Some(subject.to_owned())),
+    }
 }
 
 #[cfg(test)]
@@ -235,29 +202,12 @@ mod tests {
     }
 
     #[test]
-    fn subject_parser_matches_original_grammar() {
-        let grammar = regex::Regex::new(r"^(\w+)(?:\(([^)]+)\))?!?:\s?(.*)$").unwrap();
-        for kind in ["feat", "修正", "a_1", "e\u{301}", "bad-type", "🚀", ""] {
-            for scope in ["", "(cli)", "(a:b)", "(a(b)", "()", "(unclosed", "(extra))"] {
-                for tail in [":ok", "!:  text", ":\u{3000}日本語", "!!:", ":a\nb", ":\n"] {
-                    let input = format!("{kind}{scope}{tail}");
-                    let expected = grammar.captures(&input).map(|m| {
-                        let field = |i| m.get(i).map(|v| v.as_str());
-                        (field(1).unwrap(), field(2), field(3).unwrap())
-                    });
-                    assert_eq!(split_subject(&input), expected, "{input:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn trims_body_lines_and_splits_footers_at_first_colon() {
+    fn preserves_indentation_and_paragraphs_and_splits_footers_at_first_colon() {
         let (subject, body, footers) = parse_commit_message(
-            " fix: issue \r\n\r\n  first \r\n second \r\n \r\nignored\r\n Link : https://example.org ",
+            "fix: issue\r\n\r\n  first \r\n second \r\n\r\nthird\r\n\r\nLink: https://example.org",
         );
         assert_eq!(subject, "fix: issue");
-        assert_eq!(body.as_deref(), Some("first\nsecond"));
+        assert_eq!(body.as_deref(), Some("  first \n second \n\nthird"));
         assert_eq!(footers.unwrap()["Link"], "https://example.org");
     }
 
@@ -296,12 +246,10 @@ Hello, there!
 Link: Hello";
         let (subject, body, footer) = parse_commit_message(input);
 
-        let mut f = HashMap::new();
-        f.insert("Link".to_string(), "Hello".to_string());
         assert_eq!(subject, "feat(cli): add dummy option");
         assert_eq!(body, Some("Hello, there!".to_string()));
         assert!(footer.is_some());
-        assert_eq!(f.get("Link"), Some(&"Hello".to_string()));
+        assert_eq!(footer.unwrap()["Link"], "Hello");
     }
 
     #[test]
@@ -314,8 +262,6 @@ I'm from Japan!
 Link: Hello";
         let (subject, body, footer) = parse_commit_message(input);
 
-        let mut f = HashMap::new();
-        f.insert("Link".to_string(), "Hello".to_string());
         assert_eq!(subject, "feat(cli): add dummy option");
         assert_eq!(
             body,
@@ -326,7 +272,7 @@ I'm from Japan!"
             )
         );
         assert!(footer.is_some());
-        assert_eq!(f.get("Link"), Some(&"Hello".to_string()));
+        assert_eq!(footer.unwrap()["Link"], "Hello");
     }
 
     #[test]

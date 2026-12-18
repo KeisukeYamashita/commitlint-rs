@@ -8,9 +8,6 @@ use super::Level;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Type {
     /// Level represents the level of the rule.
-    ///
-    // Note that currently the default literal is not supported.
-    // See: https://github.com/serde-rs/serde/issues/368
     level: Option<Level>,
 
     /// Options represents the options of the rule.
@@ -18,7 +15,6 @@ pub struct Type {
     options: Vec<String>,
 }
 
-/// Type represents the type rule.
 impl Rule for Type {
     const NAME: &'static str = "type";
     const LEVEL: Level = Level::Error;
@@ -42,7 +38,12 @@ impl Rule for Type {
             Some(r#type) if r#type.is_empty() && self.options.is_empty() => {
                 return None;
             }
-            Some(r#type) if self.options.contains(r#type) => {
+            Some(r#type)
+                if self
+                    .options
+                    .iter()
+                    .any(|option| crate::parser::eq_ignore_case(option, r#type)) =>
+            {
                 return None;
             }
             _ => {}
@@ -55,7 +56,6 @@ impl Rule for Type {
     }
 }
 
-/// Default implementation of Type.
 impl Default for Type {
     fn default() -> Self {
         Self {

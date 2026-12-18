@@ -19,6 +19,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4.6.1", features = ["derive"] }
+memchr = "2.7.4"
 # Format rules match short fields. Keep Unicode support without the extra search engines.
 regex = { version = "1.12.3", default-features = false, features = ["std", "unicode"] }
 regex-syntax = "0.8.5"

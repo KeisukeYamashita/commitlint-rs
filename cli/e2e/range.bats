@@ -79,3 +79,18 @@ setup() {
     [ "$status" -eq 0 ]
     [ -z "$output" ]
 }
+
+# bats test_tags=cli
+@test "each commit in a range gets independent syntax and footer checks" {
+    git -C "$repo" commit -q --allow-empty -m "feat!: change" -m "BREAKING CHANGE: migrate"
+    git -C "$repo" commit -q --allow-empty -m "feat:missing space"
+    git -C "$repo" commit -q --allow-empty -m "fix: no footer"
+    git -C "$repo" commit -q --allow-empty -m "docs: link" -m "Refs #42"
+    config="$BATS_TEST_TMPDIR/rules.json"
+    echo '{"rules":{"footers-empty":{}}}' > "$config"
+    run commitlint -d "$repo" -f HEAD~4 -g "$config" </dev/null
+    [ "$status" -eq 1 ]
+    [ "${#lines[@]}" -eq 2 ]
+    [[ "${lines[0]}" == *"expected ': '"* ]]
+    [ "${lines[1]}" = "footers are empty" ]
+}

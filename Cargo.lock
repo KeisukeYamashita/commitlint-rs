@@ -111,6 +111,7 @@ name = "commitlint-rs"
 version = "0.2.5"
 dependencies = [
  "clap",
+ "memchr",
  "regex",
  "regex-syntax",
  "schemars",
