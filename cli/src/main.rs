@@ -20,7 +20,7 @@ fn main() {
     }
 
     let mut has_error = false;
-    args.for_each_message(|raw| {
+    if let Err(err) = args.for_each_message(|raw| {
         let result = match validate_raw(raw, &config) {
             Ok(result) => result,
             Err(err) => {
@@ -38,7 +38,10 @@ fn main() {
                 Level::Ignore => {}
             }
         }
-    });
+    }) {
+        eprintln!("Failed to read commit messages: {err}");
+        exit(1)
+    }
 
     if has_error {
         exit(1)
