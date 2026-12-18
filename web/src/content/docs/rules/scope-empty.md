@@ -8,7 +8,7 @@ description: Check if the scope exists
 ## ❌ Bad
 
 ```console
-(cli): fix typo
+docs: fix typo
 ```
 
 ## ✅ Good

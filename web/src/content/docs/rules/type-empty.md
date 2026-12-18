@@ -8,7 +8,7 @@ description: Check if the type exists
 ## ❌ Bad
 
 ```console
-docs: fix typo
+fix typo
 ```
 
 ```console

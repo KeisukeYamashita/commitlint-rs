@@ -24,7 +24,7 @@ feat(cli): add new flag for brand new feature
 ## ✅ Good
 
 ```console
-feat(cli): add help flag
+feat(cli): add new flag
 ```
 
 ## Example

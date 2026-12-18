@@ -48,7 +48,7 @@ Associating schemas with YAMLs are supported by the [YAML language server](https
     "https://github.com/KeisukeYamashita/commitlint-rs/releases/latest/download/schema.json": [
         ".commitlintrc",
         ".commitlintrc.yaml",
-        ".commitlint.yml"
+        ".commitlintrc.yml"
     ]
 }
 ```
