@@ -23,7 +23,7 @@ memchr = "2.7.4"
 # Format rules match short fields. Keep Unicode support without the extra search engines.
 regex = { version = "1.12.3", default-features = false, features = ["std", "unicode"] }
 regex-syntax = "0.8.5"
-schemars = { version = "0.8.22", optional = true }
+schemars = { version = "1.2.3", optional = true }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 serde_yaml = "0.9.34"
