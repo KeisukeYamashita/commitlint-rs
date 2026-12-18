@@ -122,7 +122,6 @@ jobs:
         with:
           context: .
           pull: true
-          no-cache-filters: runtime
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=1915keke/commitlint,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}
