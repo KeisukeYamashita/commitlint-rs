@@ -21,15 +21,15 @@ export default defineConfig({
       sidebar: [
         {
           label: '🚀 Get Started',
-          autogenerate: { directory: 'setup' },
+          items: [{ autogenerate: { directory: 'setup' } }],
         },
         {
           label: '🔧 Configuration',
-          autogenerate: { directory: 'config' },
+          items: [{ autogenerate: { directory: 'config' } }],
         },
         {
           label: '✅ Rule',
-          autogenerate: { directory: 'rules' },
+          items: [{ autogenerate: { directory: 'rules' } }],
         },
         {
           label: '🔐 License',
