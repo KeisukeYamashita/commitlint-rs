@@ -203,6 +203,7 @@ jobs:
         with:
           artifacts: commitlint/commitlint-*.tar.gz,commitlint/schema.json
           generateReleaseNotes: true
+          immutableCreate: true
 
   schema:
     needs: verify
