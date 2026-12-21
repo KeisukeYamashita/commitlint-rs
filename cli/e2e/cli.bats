@@ -1,4 +1,15 @@
 # bats test_tags=cli
+@test "scope-format ignores commits without a scope" {
+    cd "$BATS_TEST_TMPDIR"
+    printf 'rules:\n  scope-format:\n    format: ^[a-z]+$\n' > .commitlintrc.yaml
+    run commitlint <<< "feat: add flag"
+    [ "$status" -eq 0 ]
+    run commitlint <<< "feat(CLI): add flag"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"scope format does not match"* ]]
+}
+
+# bats test_tags=cli
 @test "not existing config file" {
     run bash -c 'echo "feat(cli): impl -a flag" | commitlint --config not-existing-config.js'
     [ "$status" -eq 1 ]

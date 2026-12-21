@@ -21,9 +21,12 @@ impl Check for ScopeFormat {
     }
 
     fn check(&self, fields: &Fields<'_>) -> Option<Violation> {
-        self.format
-            .as_ref()?
-            .validate("scope", fields.scope, self.level.unwrap_or(Self::LEVEL))
+        // The scope and scope-empty rules decide whether a scope is required.
+        self.format.as_ref()?.validate_optional(
+            "scope",
+            fields.scope,
+            self.level.unwrap_or(Self::LEVEL),
+        )
     }
 }
 
@@ -78,6 +81,32 @@ mod tests {
         assert_eq!(
             violation.unwrap().message,
             "scope format does not match format: ^[a-z].*".to_string()
+        );
+    }
+
+    #[test]
+    fn test_missing_scope() {
+        let rule: ScopeFormat = serde_json::from_str(r#"{"format":"^.+$"}"#).unwrap();
+
+        let message = Message {
+            body: None,
+            description: Some("add new flag".to_string()),
+            footers: None,
+            r#type: Some("feat".to_string()),
+            raw: "feat: add new flag".to_string(),
+            scope: None,
+            subject: None,
+        };
+
+        assert!(rule.validate(&message).is_none());
+
+        let invalid: ScopeFormat = serde_json::from_str(r#"{"format":"("}"#).unwrap();
+        assert!(
+            invalid
+                .validate(&message)
+                .unwrap()
+                .message
+                .contains("regex parse error")
         );
     }
 

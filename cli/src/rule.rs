@@ -46,11 +46,29 @@ impl Format {
         format!("{field} format does not match format: {}", self.pattern)
     }
 
+    fn regex(&self) -> &Result<regex::Regex, String> {
+        self.compiled
+            .get_or_init(|| regex::Regex::new(&self.pattern).map_err(|err| err.to_string()))
+    }
+
+    /// Report an invalid pattern even when there is no value to match.
+    fn validate_optional(
+        &self,
+        field: &str,
+        value: Option<&str>,
+        level: Level,
+    ) -> Option<Violation> {
+        if value.is_some() {
+            return self.validate(field, value, level);
+        }
+        self.regex().as_ref().err().map(|err| Violation {
+            level,
+            message: err.clone(),
+        })
+    }
+
     fn validate(&self, field: &str, value: Option<&str>, level: Level) -> Option<Violation> {
-        let regex = self
-            .compiled
-            .get_or_init(|| regex::Regex::new(&self.pattern).map_err(|err| err.to_string()));
-        let message = match (regex, value) {
+        let message = match (self.regex(), value) {
             (Err(err), _) => err.clone(),
             (Ok(_), None) => format!("found no {field}"),
             (Ok(regex), Some(value)) if regex.is_match(value) => return None,
