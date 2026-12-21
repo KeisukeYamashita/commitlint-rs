@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::HashMap,
     env,
     io::{self, BufRead, BufReader},
@@ -46,6 +47,30 @@ pub fn edit_msg_path(cwd: &str) -> PathBuf {
     } else {
         PathBuf::from(cwd).join(git_path)
     }
+}
+
+const SCISSORS: &str = "# ------------------------ >8 ------------------------";
+
+/// Drop what Git removes from an edited message: comment lines and
+/// everything from the scissors line added by `git commit --verbose`.
+pub fn strip_comments(message: &str) -> Cow<'_, str> {
+    let Some((first, _)) = message
+        .match_indices('#')
+        .find(|&(i, _)| i == 0 || message.as_bytes()[i - 1] == b'\n')
+    else {
+        return Cow::Borrowed(message);
+    };
+
+    // Git normally appends comments. Only copy if more message text follows.
+    let mut stripped = Cow::Borrowed(&message[..first]);
+    for line in message[first..].split_inclusive('\n') {
+        if !line.starts_with('#') {
+            stripped.to_mut().push_str(line);
+        } else if line.trim_end_matches(['\r', '\n']) == SCISSORS {
+            break;
+        }
+    }
+    stripped
 }
 
 /// Collect messages matching a Git pathspec.
@@ -237,6 +262,35 @@ mod tests {
         assert_eq!(subject, "fix: issue");
         assert_eq!(body.as_deref(), Some("  first \n second \n\nthird"));
         assert_eq!(footers.unwrap()["Link"], "https://example.org");
+    }
+
+    #[test]
+    fn trailing_comments_do_not_copy_the_message() {
+        let input = "feat: a\n# note\n# ------------------------ >8 ------------------------\ndiff";
+        assert!(matches!(strip_comments(input), Cow::Borrowed("feat: a\n")));
+        assert_eq!(
+            strip_comments("feat: a\n# note\n\nbody\n# end"),
+            "feat: a\n\nbody\n"
+        );
+    }
+
+    #[test]
+    fn strips_comment_lines_and_everything_below_the_scissors() {
+        for (input, expected) in [
+            ("feat: a\n\nRefs #1\n", "feat: a\n\nRefs #1\n"),
+            ("feat: 一#1\n# note\n", "feat: 一#1\n"),
+            ("feat: a\n# note\n#\n", "feat: a\n"),
+            (
+                "# top\r\nfeat: a\r\n\r\n #1 stays\r\n",
+                "feat: a\r\n\r\n #1 stays\r\n",
+            ),
+            (
+                "feat: a\n\nbody\n# note\n# ------------------------ >8 ------------------------\n# Do not modify\ndiff --git a/a b/a\n+#1\n",
+                "feat: a\n\nbody\n",
+            ),
+        ] {
+            assert_eq!(strip_comments(input), expected, "{input:?}");
+        }
     }
 
     #[test]

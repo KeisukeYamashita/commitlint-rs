@@ -92,7 +92,8 @@ impl Args {
         };
         let message = std::fs::read_to_string(&path)
             .map_err(|err| io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
-        lint(&message);
+        // The file of a commit hook still has the comments Git strips later.
+        lint(&git::strip_comments(&message));
         Ok(())
     }
 }
