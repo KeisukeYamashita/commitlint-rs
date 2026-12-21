@@ -58,10 +58,13 @@ impl Format {
         value: Option<&str>,
         level: Level,
     ) -> Option<Violation> {
-        match (self.regex(), value) {
-            (Ok(_), None) => None,
-            _ => self.validate(field, value, level),
+        if value.is_some() {
+            return self.validate(field, value, level);
         }
+        self.regex().as_ref().err().map(|err| Violation {
+            level,
+            message: err.clone(),
+        })
     }
 
     fn validate(&self, field: &str, value: Option<&str>, level: Level) -> Option<Violation> {

@@ -99,6 +99,15 @@ mod tests {
         };
 
         assert!(rule.validate(&message).is_none());
+
+        let invalid: ScopeFormat = serde_json::from_str(r#"{"format":"("}"#).unwrap();
+        assert!(
+            invalid
+                .validate(&message)
+                .unwrap()
+                .message
+                .contains("regex parse error")
+        );
     }
 
     #[test]
