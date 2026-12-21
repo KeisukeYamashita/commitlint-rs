@@ -69,7 +69,19 @@ pub fn validate_raw(raw: String, config: &Config) -> Result<LintResult, Error> {
     Ok(validate_str(&raw, config))
 }
 
+/// `git rebase --autosquash` folds these commits into the commit they target.
+fn is_autosquash(raw: &str) -> bool {
+    ["fixup! ", "squash! ", "amend! "]
+        .iter()
+        .any(|prefix| raw.starts_with(prefix))
+}
+
 pub fn validate_str(raw: &str, config: &Config) -> LintResult {
+    if config.default_ignores && is_autosquash(raw) {
+        return LintResult {
+            violations: Vec::new(),
+        };
+    }
     let rules = &config.rules;
     let violations = match parser::parse_fields(raw, false) {
         Ok(_) if !rules.needs_fields() => Vec::new(),
@@ -93,7 +105,11 @@ pub fn validate_str(raw: &str, config: &Config) -> LintResult {
 }
 
 pub fn validate(msg: &Message, config: &Config) -> Result<LintResult, Error> {
-    let violations = config.rules.validate(msg);
+    let violations = if config.default_ignores && is_autosquash(&msg.raw) {
+        Vec::new()
+    } else {
+        config.rules.validate(msg)
+    };
     Ok(LintResult { violations })
 }
 

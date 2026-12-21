@@ -20,3 +20,16 @@ rules:
   type-empty: # Type must not be empty
     level: error
 ```
+
+## Commits that are not linted
+
+Commits whose subject starts with `fixup!`, `squash!` or `amend!` are skipped. `git commit --fixup` and `git commit --squash` create them, and `git rebase --autosquash` folds them into the commit they target.
+
+Set `default-ignores` to `false` to lint them as well, for example when these commits must not reach your main branch.
+
+```yaml
+default-ignores: false
+rules:
+  type-empty:
+    level: error
+```

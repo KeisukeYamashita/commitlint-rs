@@ -50,6 +50,7 @@ You can use the `--print-config` flag to print the configuration that will be us
 
 ```console
 $ commitlint --print-config
+default-ignores: true
 rules:
   description-empty:
     level: error

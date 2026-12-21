@@ -33,3 +33,18 @@
         [[ "$output" == *"Failed to parse configuration file"* ]]
     done
 }
+
+# bats test_tags=cli
+@test "fixup, squash and amend commits are not linted" {
+    for message in 'fixup! feat: add flag' 'squash! not conventional' $'amend! feat: add flag\n\nfeat: add flags'; do
+        run commitlint <<< "$message"
+        [ "$status" -eq 0 ]
+        [ -z "$output" ]
+    done
+    run commitlint <<< "fixup feat: add flag"
+    [ "$status" -eq 1 ]
+    cd "$BATS_TEST_TMPDIR"
+    printf 'default-ignores: false\nrules:\n  type-empty:\n    level: error\n' > .commitlintrc.yaml
+    run commitlint <<< "fixup! feat: add flag"
+    [ "$status" -eq 1 ]
+}
