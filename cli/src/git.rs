@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::HashMap,
     env,
     io::{self, BufRead, BufReader},
@@ -46,6 +47,26 @@ pub fn edit_msg_path(cwd: &str) -> PathBuf {
     } else {
         PathBuf::from(cwd).join(git_path)
     }
+}
+
+const SCISSORS: &str = "# ------------------------ >8 ------------------------";
+
+/// Drop what Git removes from an edited message: comment lines and
+/// everything from the scissors line added by `git commit --verbose`.
+pub fn strip_comments(message: &str) -> Cow<'_, str> {
+    if !message.starts_with('#') && !message.contains("\n#") {
+        return Cow::Borrowed(message);
+    }
+    let mut stripped = String::with_capacity(message.len());
+    for line in message.split_inclusive('\n') {
+        if line.trim_end_matches(['\r', '\n']) == SCISSORS {
+            break;
+        }
+        if !line.starts_with('#') {
+            stripped.push_str(line);
+        }
+    }
+    Cow::Owned(stripped)
 }
 
 /// Collect messages matching a Git pathspec.
@@ -237,6 +258,24 @@ mod tests {
         assert_eq!(subject, "fix: issue");
         assert_eq!(body.as_deref(), Some("  first \n second \n\nthird"));
         assert_eq!(footers.unwrap()["Link"], "https://example.org");
+    }
+
+    #[test]
+    fn strips_comment_lines_and_everything_below_the_scissors() {
+        for (input, expected) in [
+            ("feat: a\n\nRefs #1\n", "feat: a\n\nRefs #1\n"),
+            ("feat: a\n# note\n#\n", "feat: a\n"),
+            (
+                "# top\r\nfeat: a\r\n\r\n #1 stays\r\n",
+                "feat: a\r\n\r\n #1 stays\r\n",
+            ),
+            (
+                "feat: a\n\nbody\n# note\n# ------------------------ >8 ------------------------\n# Do not modify\ndiff --git a/a b/a\n+#1\n",
+                "feat: a\n\nbody\n",
+            ),
+        ] {
+            assert_eq!(strip_comments(input), expected, "{input:?}");
+        }
     }
 
     #[test]
