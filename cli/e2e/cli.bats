@@ -33,3 +33,14 @@
         [[ "$output" == *"Failed to parse configuration file"* ]]
     done
 }
+
+# bats test_tags=cli
+@test "scope-format ignores commits without a scope" {
+    cd "$BATS_TEST_TMPDIR"
+    printf 'rules:\n  scope-format:\n    format: ^[a-z]+$\n' > .commitlintrc.yaml
+    run commitlint <<< "feat: add flag"
+    [ "$status" -eq 0 ]
+    run commitlint <<< "feat(CLI): add flag"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"scope format does not match"* ]]
+}

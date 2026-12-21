@@ -14,6 +14,8 @@ rules:
     format: ^[a-z]*$
 ```
 
+A commit without a scope passes this rule. Use the [scope](/commitlint-rs/rules/scope) or [scope-empty](/commitlint-rs/rules/scope-empty) rule to require a scope.
+
 ## ❌ Bad
 
 ```console
