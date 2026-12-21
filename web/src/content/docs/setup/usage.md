@@ -9,8 +9,8 @@ Commitlint reads the commit messages from the first source that applies:
 
 1. The file given with `--edit`
 2. The commit range given with `--from` and `--to`
-3. Standard input, when a message is piped
-4. `.git/COMMIT_EDITMSG`, when nothing is piped
+3. Standard input, when it is redirected or piped
+4. `.git/COMMIT_EDITMSG`, when standard input is a terminal
 
 ```console
 # A message from standard input
@@ -31,6 +31,10 @@ commitlint --from v0.2.0 --to v0.2.5
 
 `--from` is not part of the range and `--to` is. `--to` defaults to `HEAD`. Merge commits in a range are skipped.
 
+When reading a file, Commitlint ignores lines starting with `#` and stops at the scissors line before a verbose Git diff. This uses the default Git comment character. Standard input and commit ranges keep those lines.
+
+By default, Commitlint skips subjects that start with `fixup! `, `squash! ` or `amend! ` (including the space). Set [`default-ignores` to `false`](/commitlint-rs/config/default) to check these commits in CI.
+
 ## Options
 
 | Option | Description |
@@ -40,7 +44,7 @@ commitlint --from v0.2.0 --to v0.2.5
 | `-e`, `--edit <EDIT>` | Read the commit message from a file |
 | `-f`, `--from <FROM>` | Lower bound of the commit range (exclusive) |
 | `-t`, `--to <TO>` | Upper bound of the commit range (inclusive, default: `HEAD`) |
-| `--print-config` | Print the resolved configuration |
+| `--print-config` | Print the resolved configuration before linting |
 | `-h`, `--help` | Print help |
 | `-V`, `--version` | Print version |
 
@@ -71,7 +75,7 @@ When the hook rejects a commit, Git keeps your message in `.git/COMMIT_EDITMSG`.
 
 ## GitHub Actions
 
-Lint all commits of a pull request.
+Check the non-merge commits in a pull request using the configured rules and ignores.
 
 ```yaml
 name: Commitlint
@@ -83,6 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0 # Commitlint reads the commits of the pull request
       - run: cargo install commitlint-rs --locked
       - run: commitlint --from "$BASE" --to "$HEAD"
