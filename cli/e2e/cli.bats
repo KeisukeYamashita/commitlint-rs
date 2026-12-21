@@ -33,3 +33,14 @@
         [[ "$output" == *"Failed to parse configuration file"* ]]
     done
 }
+
+# bats test_tags=cli
+@test "body-max-line-length checks each line of the body" {
+    cd "$BATS_TEST_TMPDIR"
+    printf 'rules:\n  body-max-line-length:\n    length: 10\n' > .commitlintrc.yaml
+    run commitlint <<< $'feat: add flag\n\nshort line\nshort line'
+    [ "$status" -eq 0 ]
+    run commitlint <<< $'feat: add flag\n\nshort line\na longer line'
+    [ "$status" -eq 1 ]
+    [ "$output" = "body has a line longer than 10 characters" ]
+}

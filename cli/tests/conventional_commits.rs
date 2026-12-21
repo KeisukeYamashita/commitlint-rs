@@ -465,6 +465,12 @@ fn length_limits_are_inclusive_and_count_unicode_scalar_values() {
             "fix: a\n\n一\n\n二三",
             4,
         ),
+        (
+            "body-max-line-length",
+            "fix: a\r\n\r\n一二\r\n三四\r\n\r\nRefs: #12",
+            "fix: a\n\n一二\n三四五",
+            2,
+        ),
     ] {
         let rules = format!(r#""{rule}":{{"length":{length}}}"#);
         assert!(configured(good, &rules).is_empty(), "{rule}");
