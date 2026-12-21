@@ -501,3 +501,23 @@ fn footer_like_prose_does_not_satisfy_a_footer_requirement() {
         );
     }
 }
+
+#[test]
+fn autosquash_commits_are_not_linted() {
+    let rules = r#""type":{"options":["feat"]},"body-empty":{}"#;
+    for raw in [
+        "fixup! feat: add flag",
+        "squash! feat: add flag\n\nmore notes",
+        "amend! feat: add flag\n\nfeat: add flags",
+        "fixup! fixup! not conventional",
+    ] {
+        assert_eq!(configured(raw, rules), [], "{raw:?}");
+    }
+    for raw in ["fixup!: add flag", "fixup feat: add flag", "Fixup! feat: x"] {
+        assert_ne!(configured(raw, rules), [], "{raw:?}");
+    }
+
+    let strict: Config =
+        serde_json::from_str(r#"{"default-ignores":false,"rules":{"type-empty":{}}}"#).unwrap();
+    assert_ne!(check("fixup! feat: add flag", &strict), []);
+}

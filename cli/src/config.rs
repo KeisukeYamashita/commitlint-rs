@@ -10,11 +10,28 @@ const CONFIG_FILES: [&str; 4] = [
 ];
 
 /// Config represents the configuration of commitlint.
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Config {
+    /// Skip `fixup!`, `squash!` and `amend!` commits.
+    #[serde(rename = "default-ignores", default = "enabled")]
+    pub default_ignores: bool,
+
     /// Rules represents the rules of commitlint.
     pub rules: Rules,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            default_ignores: true,
+            rules: Rules::default(),
+        }
+    }
 }
 
 impl fmt::Display for Config {
