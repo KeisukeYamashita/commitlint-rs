@@ -8,15 +8,17 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 use self::{
-    body_empty::BodyEmpty, body_max_length::BodyMaxLength, description_empty::DescriptionEmpty,
-    description_format::DescriptionFormat, description_max_length::DescriptionMaxLength,
-    footers_empty::FootersEmpty, scope::Scope, scope_empty::ScopeEmpty, scope_format::ScopeFormat,
-    scope_max_length::ScopeMaxLength, subject_empty::SubjectEmpty, r#type::Type,
-    type_empty::TypeEmpty, type_format::TypeFormat, type_max_length::TypeMaxLength,
+    body_empty::BodyEmpty, body_max_length::BodyMaxLength, body_max_line_length::BodyMaxLineLength,
+    description_empty::DescriptionEmpty, description_format::DescriptionFormat,
+    description_max_length::DescriptionMaxLength, footers_empty::FootersEmpty, scope::Scope,
+    scope_empty::ScopeEmpty, scope_format::ScopeFormat, scope_max_length::ScopeMaxLength,
+    subject_empty::SubjectEmpty, r#type::Type, type_empty::TypeEmpty, type_format::TypeFormat,
+    type_max_length::TypeMaxLength,
 };
 
 pub mod body_empty;
 pub mod body_max_length;
+pub mod body_max_line_length;
 pub mod description_empty;
 pub mod description_format;
 pub mod description_max_length;
@@ -91,6 +93,10 @@ pub struct Rules {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_max_length: Option<BodyMaxLength>,
 
+    #[serde(rename = "body-max-line-length")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_max_line_length: Option<BodyMaxLineLength>,
+
     #[serde(rename = "description-empty")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description_empty: Option<DescriptionEmpty>,
@@ -155,6 +161,7 @@ impl Rules {
                 type_empty: _,
                 body_empty: None,
                 body_max_length: None,
+                body_max_line_length: None,
                 description_format: None,
                 description_max_length: None,
                 footers_empty: None,
@@ -204,6 +211,7 @@ impl Rules {
         }
         apply(&self.body_empty, fields, &mut results);
         apply(&self.body_max_length, fields, &mut results);
+        apply(&self.body_max_line_length, fields, &mut results);
         apply(&self.description_empty, fields, &mut results);
         apply(&self.description_format, fields, &mut results);
         apply(&self.description_max_length, fields, &mut results);
@@ -227,6 +235,7 @@ impl Default for Rules {
         Self {
             body_empty: None,
             body_max_length: None,
+            body_max_line_length: None,
             description_empty: DescriptionEmpty::default().into(),
             description_format: None,
             description_max_length: None,

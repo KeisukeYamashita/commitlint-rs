@@ -6,6 +6,8 @@ description: Check if the body length is less than or equal to the specified len
 * Default:
   * Level: `ignore`
 
+The length is the number of characters in the whole body, line breaks included. To limit each line instead, use the [body-max-line-length](/commitlint-rs/rules/body-max-line-length) rule.
+
 In this page, we will use the following commit message as an example.
 
 ```yaml
