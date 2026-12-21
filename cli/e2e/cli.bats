@@ -5,6 +5,24 @@
 }
 
 # bats test_tags=cli
+@test "edit files ignore comment lines and the verbose diff" {
+    cd "$BATS_TEST_TMPDIR"
+    printf 'rules:\n  body-empty:\n    level: error\n' > .commitlintrc.yaml
+    printf 'feat: add flag\n# Please enter the commit message for your changes.\n#\n# On branch main\n' > message
+    run commitlint --edit message
+    [ "$status" -eq 1 ]
+    [ "$output" = "body is empty" ]
+    printf 'feat: add flag\n\nExplain the flag.\n# Please enter the commit message for your changes.\n# ------------------------ >8 ------------------------\n# Do not modify or remove the line above.\ndiff --git a/a b/a\n' > message
+    run commitlint --edit message
+    [ "$status" -eq 0 ]
+    printf 'feat: add flag\n# comment\n' | {
+        run commitlint
+        [ "$status" -eq 1 ]
+        [ "$output" = "expected a blank line after the subject" ]
+    }
+}
+
+# bats test_tags=cli
 @test "extensionless config accepts YAML and JSON and round-trips through print-config" {
     cd "$BATS_TEST_TMPDIR"
     printf 'rules:\n  type:\n    options: [feat]\n' > .commitlintrc
@@ -32,22 +50,4 @@
         [ "$status" -eq 1 ]
         [[ "$output" == *"Failed to parse configuration file"* ]]
     done
-}
-
-# bats test_tags=cli
-@test "edit files ignore comment lines and the verbose diff" {
-    cd "$BATS_TEST_TMPDIR"
-    printf 'rules:\n  body-empty:\n    level: error\n' > .commitlintrc.yaml
-    printf 'feat: add flag\n# Please enter the commit message for your changes.\n#\n# On branch main\n' > message
-    run commitlint --edit message
-    [ "$status" -eq 1 ]
-    [ "$output" = "body is empty" ]
-    printf 'feat: add flag\n\nExplain the flag.\n# Please enter the commit message for your changes.\n# ------------------------ >8 ------------------------\n# Do not modify or remove the line above.\ndiff --git a/a b/a\n' > message
-    run commitlint --edit message
-    [ "$status" -eq 0 ]
-    printf 'feat: add flag\n# comment\n' | {
-        run commitlint
-        [ "$status" -eq 1 ]
-        [ "$output" = "expected a blank line after the subject" ]
-    }
 }

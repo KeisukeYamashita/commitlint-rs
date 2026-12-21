@@ -54,19 +54,24 @@ const SCISSORS: &str = "# ------------------------ >8 ------------------------";
 /// Drop what Git removes from an edited message: comment lines and
 /// everything from the scissors line added by `git commit --verbose`.
 pub fn strip_comments(message: &str) -> Cow<'_, str> {
-    if !message.starts_with('#') && !message.contains("\n#") {
+    let first = if message.starts_with('#') {
+        0
+    } else if let Some(index) = message.find("\n#") {
+        index + 1
+    } else {
         return Cow::Borrowed(message);
-    }
-    let mut stripped = String::with_capacity(message.len());
-    for line in message.split_inclusive('\n') {
-        if line.trim_end_matches(['\r', '\n']) == SCISSORS {
+    };
+
+    // Git normally appends comments. Only copy if more message text follows.
+    let mut stripped = Cow::Borrowed(&message[..first]);
+    for line in message[first..].split_inclusive('\n') {
+        if !line.starts_with('#') {
+            stripped.to_mut().push_str(line);
+        } else if line.trim_end_matches(['\r', '\n']) == SCISSORS {
             break;
         }
-        if !line.starts_with('#') {
-            stripped.push_str(line);
-        }
     }
-    Cow::Owned(stripped)
+    stripped
 }
 
 /// Collect messages matching a Git pathspec.
@@ -258,6 +263,16 @@ mod tests {
         assert_eq!(subject, "fix: issue");
         assert_eq!(body.as_deref(), Some("  first \n second \n\nthird"));
         assert_eq!(footers.unwrap()["Link"], "https://example.org");
+    }
+
+    #[test]
+    fn trailing_comments_do_not_copy_the_message() {
+        let input = "feat: a\n# note\n# ------------------------ >8 ------------------------\ndiff";
+        assert!(matches!(strip_comments(input), Cow::Borrowed("feat: a\n")));
+        assert_eq!(
+            strip_comments("feat: a\n# note\n\nbody\n# end"),
+            "feat: a\n\nbody\n"
+        );
     }
 
     #[test]
