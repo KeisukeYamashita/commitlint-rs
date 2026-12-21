@@ -25,6 +25,25 @@ You can also use Binstall ([cargo-bins/cargo-binstall](https://github.com/cargo-
 cargo binstall commitlint-rs
 ```
 
+## Using pre-commit
+
+[pre-commit](https://pre-commit.com) can build and run Commitlint as a `commit-msg` hook. It needs Cargo to build the binary. Add the hook to your `.pre-commit-config.yaml`:
+
+```yaml
+default_install_hook_types: [pre-commit, commit-msg]
+repos:
+  - repo: https://github.com/KeisukeYamashita/commitlint-rs
+    rev: v0.2.6 # Use the latest release
+    hooks:
+      - id: commitlint
+```
+
+Then install the hooks:
+
+```console
+pre-commit install --install-hooks
+```
+
 ## Using Docker
 
 Commitlint is also available as a Docker image.

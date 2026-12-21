@@ -14,6 +14,6 @@ rust-version.workspace = true
 
 [dependencies]
 clap.workspace = true
-cli = { path = "../cli", features = ["schemars"], package = "commitlint-rs" }
+cli = { path = "..", features = ["schemars"], package = "commitlint-rs" }
 schemars.workspace = true
 serde_json.workspace = true
